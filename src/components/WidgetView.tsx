@@ -115,7 +115,7 @@ export function WidgetView({
         <div className="grid grid-cols-2 gap-2.5">
           <div className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/90 p-3.5 flex flex-col justify-between min-w-0 border border-[#BCE2D2]/60 dark:border-transparent">
             <span className="type-eyebrow text-[10px] text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
-              Max Allowed / Day
+              Max / Day
             </span>
             <p className="font-num text-[clamp(1.05rem,4vw,1.35rem)] font-bold tabular-nums whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
               {formatINR(stats.maxAllowedPerDay, hide, dec, sym)}
