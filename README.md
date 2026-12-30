@@ -44,7 +44,7 @@
 
 - **Frontend**: React 19, TypeScript, Vite 8, Tailwind CSS v4
 - **Charts & Exports**: Recharts, SheetJS (`xlsx`), jsPDF
-- **Icons & Fonts**: Lucide React, Outfit + Plus Jakarta Sans
+- **Icons & Fonts**: Lucide React, Calvino (with Cormorant Garamond fallback), Raleway, Josefin Sans, Poppins, and DM Sans (numerals)
 - **Backend (Free Tier)**: Supabase (Auth, Postgres with RLS, Realtime, Private Storage)
 - **Hosting**: GitHub Pages (PWA with offline Service Worker)
 
@@ -59,7 +59,6 @@ expense-tracker/
 │   ├── icon-192.png               # App icon (192x192)
 │   ├── icon-512.png               # App icon (512x512)
 │   ├── icon-maskable.png          # Android adaptive maskable icon
-│   ├── icon.svg                   # Vector fallback icon
 │   ├── manifest.webmanifest       # PWA manifest
 │   └── sw.js                      # Offline caching service worker
 ├── src/

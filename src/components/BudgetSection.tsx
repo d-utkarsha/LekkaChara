@@ -190,7 +190,7 @@ export function BudgetSection({
               <div>
                 <span className="type-eyebrow text-[#586377] dark:text-[#A6B1C4]">Amount Left</span>
                 <p
-                  className={`font-serif-display text-2xl sm:text-3xl font-bold tabular-nums mt-0.5 ${
+                  className={`font-num text-2xl sm:text-3xl font-bold tabular-nums mt-0.5 ${
                     stats.amountLeft < 0 ? 'text-rose-500' : 'text-[#141923] dark:text-white'
                   }`}
                 >
@@ -300,7 +300,7 @@ export function BudgetSection({
           <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5]">
             Max Allowed / Day
           </span>
-          <p className="font-serif-display text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
+          <p className="font-num text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
             {formatINR(stats.maxAllowedPerDay, hideAmounts, decimals)}
           </p>
           <p className="text-[11px] text-[#256750]/85 dark:text-[#84D1B5]/85 mt-1">
@@ -312,7 +312,7 @@ export function BudgetSection({
           <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF]">
             Daily Average
           </span>
-          <p className="font-serif-display text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
+          <p className="font-num text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
             {formatINR(stats.dailyAverage, hideAmounts, decimals)}
           </p>
           <p className="text-[11px] text-[#25589E]/85 dark:text-[#8FC0FF]/85 mt-1">
@@ -324,7 +324,7 @@ export function BudgetSection({
           <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF]">
             Spent This Month
           </span>
-          <p className="font-serif-display text-xl sm:text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
+          <p className="font-num text-xl sm:text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
             {formatINR(stats.trackedSpent, hideAmounts, decimals)}
           </p>
           <p className="text-[11px] text-[#563DA8]/85 dark:text-[#C5B6FF]/85 mt-1">
@@ -336,7 +336,7 @@ export function BudgetSection({
           <span className="type-eyebrow text-[#A84D24] dark:text-[#FFB08A]">
             Today’s Spend
           </span>
-          <p className="font-serif-display text-xl sm:text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
+          <p className="font-num text-xl sm:text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
             {formatINR(stats.todaySpent, hideAmounts, decimals)}
           </p>
           <p className="text-[11px] text-[#A84D24]/90 dark:text-[#FFB08A]/90 font-medium mt-1">

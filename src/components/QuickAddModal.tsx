@@ -195,7 +195,7 @@ function QuickAddForm({
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   placeholder="0"
-                  className="w-36 bg-transparent text-3xl font-bold tabular-nums outline-none text-[#171C26] dark:text-white"
+                  className="w-36 bg-transparent font-num text-3xl font-bold tabular-nums outline-none text-[#171C26] dark:text-white"
                 />
               </div>
             </div>

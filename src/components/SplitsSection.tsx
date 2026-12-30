@@ -667,7 +667,7 @@ export function SplitsSection({
                   Your Net Position
                 </span>
                 <p
-                  className={`font-serif-display text-xl sm:text-2xl font-bold tabular-nums mt-0.5 ${
+                  className={`font-num text-xl sm:text-2xl font-bold tabular-nums mt-0.5 ${
                     summary.selfNet > 0.01
                       ? 'text-[#2D755C] dark:text-[#84D1B5]'
                       : summary.selfNet < -0.01

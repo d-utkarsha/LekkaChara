@@ -60,7 +60,7 @@ export function MonthYearPicker({ value, onChange, expenses = [] }: MonthYearPic
           className="px-2.5 py-1 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-xs font-semibold text-[#171C26] dark:text-white flex items-center gap-1.5 transition"
         >
           <CalendarDays className="w-3.5 h-3.5 text-[#5EA38C]" />
-          <span>{MONTH_NAMES[monthIndex0].slice(0, 3)} {year}</span>
+          <span className="font-num">{MONTH_NAMES[monthIndex0].slice(0, 3)} {year}</span>
           <ChevronDown className="w-3.5 h-3.5 opacity-60" />
         </button>
 
@@ -87,7 +87,7 @@ export function MonthYearPicker({ value, onChange, expenses = [] }: MonthYearPic
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+              <span className="font-num text-sm font-bold text-[#171C26] dark:text-white">
                 {pickerYear}
               </span>
               <button

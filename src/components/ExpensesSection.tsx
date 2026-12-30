@@ -185,19 +185,19 @@ export function ExpensesSection({
         <div className="grid grid-cols-3 gap-3">
           <div className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/85 p-3.5 border border-[#BCE2D2]/60 dark:border-transparent">
             <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5]">Daily</span>
-            <p className="font-serif-display text-lg sm:text-xl font-bold tabular-nums text-[#141923] dark:text-white mt-1">
+            <p className="font-num text-lg sm:text-xl font-bold tabular-nums text-[#141923] dark:text-white mt-1">
               {formatINR(regularTotal, hideAmounts, decimals)}
             </p>
           </div>
           <div className="rounded-2xl bg-[#EFEAFF]/95 dark:bg-[#2B2542]/85 p-3.5 border border-[#D4C8FA]/60 dark:border-transparent">
             <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF]">Extra</span>
-            <p className="font-serif-display text-lg sm:text-xl font-bold tabular-nums text-[#141923] dark:text-white mt-1">
+            <p className="font-num text-lg sm:text-xl font-bold tabular-nums text-[#141923] dark:text-white mt-1">
               {formatINR(extraTotal, hideAmounts, decimals)}
             </p>
           </div>
           <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/85 p-3.5 border border-[#C3DCFC]/60 dark:border-transparent">
             <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF]">Grand Total</span>
-            <p className="font-serif-display text-lg sm:text-xl font-bold tabular-nums text-[#141923] dark:text-white mt-1">
+            <p className="font-num text-lg sm:text-xl font-bold tabular-nums text-[#141923] dark:text-white mt-1">
               {formatINR(regularTotal + extraTotal, hideAmounts, decimals)}
             </p>
           </div>
@@ -277,7 +277,7 @@ export function ExpensesSection({
                     isSelected ? 'ring-2 ring-[#5EA38C] scale-105' : 'hover:opacity-85'
                   }`}
                 >
-                  <span className="text-[11px] font-semibold">{day}</span>
+                  <span className="font-num text-[11px] font-semibold">{day}</span>
                   <span className="text-[9px] tabular-nums truncate max-w-full">
                     {amt > 0 ? (hideAmounts ? '••' : `₹${Math.round(amt)}`) : '·'}
                   </span>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lekkachara-pwa-v4';
+const CACHE_NAME = 'lekkachara-pwa-v5';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -10,7 +10,6 @@ self.addEventListener('install', (event) => {
           './',
           './index.html',
           './manifest.webmanifest',
-          './icon.svg',
           './icon-192.png',
           './icon-512.png',
           './icon-maskable.png',

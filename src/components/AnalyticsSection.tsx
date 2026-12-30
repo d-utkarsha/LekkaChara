@@ -210,7 +210,7 @@ export function AnalyticsSection({
             <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF]">
               Year Total
             </span>
-            <p className="font-serif-display text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
+            <p className="font-num text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
               {formatINR(yearSummary.totalYear, hideAmounts, decimals)}
             </p>
           </div>
@@ -218,7 +218,7 @@ export function AnalyticsSection({
             <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF]">
               Active Mo Avg
             </span>
-            <p className="font-serif-display text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
+            <p className="font-num text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
               {formatINR(yearSummary.avgActiveMonth, hideAmounts, decimals)}
             </p>
           </div>
@@ -226,7 +226,7 @@ export function AnalyticsSection({
             <span className="type-eyebrow text-[#A8385E] dark:text-[#FF9EBF]">
               Highest ({yearSummary.totalYear > 0 ? yearSummary.highest.fullName.slice(0, 3) : '—'})
             </span>
-            <p className="font-serif-display text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
+            <p className="font-num text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
               {formatINR(yearSummary.highest.total, hideAmounts, decimals)}
             </p>
           </div>
@@ -234,7 +234,7 @@ export function AnalyticsSection({
             <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5]">
               Lowest ({yearSummary.totalYear > 0 ? yearSummary.lowest.fullName.slice(0, 3) : '—'})
             </span>
-            <p className="font-serif-display text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
+            <p className="font-num text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
               {formatINR(yearSummary.lowest.total, hideAmounts, decimals)}
             </p>
           </div>
