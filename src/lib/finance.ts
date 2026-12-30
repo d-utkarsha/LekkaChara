@@ -3,6 +3,8 @@ import type {
   MonthlyBudget,
   SplitExpense,
   SplitGroup,
+  SplitMember,
+  SplitType,
 } from '../types';
 import { MONTH_NAMES } from './constants';
 
@@ -161,6 +163,82 @@ export function computeMonthBudgetStats(
     streakDays,
     progressPct,
   };
+}
+
+export function calculateSplitShares(
+  members: SplitMember[],
+  includedMemberIds: string[],
+  paidByMemberId: string,
+  splitType: SplitType,
+  totalAmount: number,
+  customValues: Record<string, string | number> = {}
+): { splits: Record<string, number>; error: string | null } {
+  const splits: Record<string, number> = {};
+  for (const m of members) {
+    splits[m.id] = 0;
+  }
+
+  const includedSet = new Set(includedMemberIds);
+  const participants = members.filter((m) => includedSet.has(m.id));
+  if (participants.length === 0) {
+    return { splits, error: 'Tick at least 1 member to include in this split.' };
+  }
+
+  if (splitType === 'equal') {
+    const share = Math.round((totalAmount / participants.length) * 100) / 100;
+    participants.forEach((m, idx) => {
+      splits[m.id] =
+        idx === 0
+          ? Math.round((totalAmount - share * (participants.length - 1)) * 100) / 100
+          : share;
+    });
+    return { splits, error: null };
+  }
+
+  if (splitType === 'full_other') {
+    const others = participants.filter((m) => m.id !== paidByMemberId);
+    if (others.length === 0) {
+      return {
+        splits,
+        error: 'Tick at least 1 other member besides the payer for a 100% split.',
+      };
+    }
+    const share = Math.round((totalAmount / others.length) * 100) / 100;
+    others.forEach((m, idx) => {
+      splits[m.id] =
+        idx === 0
+          ? Math.round((totalAmount - share * (others.length - 1)) * 100) / 100
+          : share;
+    });
+    return { splits, error: null };
+  }
+
+  if (splitType === 'percent') {
+    let pctSum = 0;
+    for (const m of participants) {
+      const pct = Number(customValues[m.id] ?? 0);
+      pctSum += pct;
+      splits[m.id] = Math.round(((totalAmount * pct) / 100) * 100) / 100;
+    }
+    if (Math.abs(pctSum - 100) > 0.5) {
+      return { splits, error: `Percentages add up to ${pctSum}% (must equal 100%).` };
+    }
+    return { splits, error: null };
+  }
+
+  let exactSum = 0;
+  for (const m of participants) {
+    const val = Number(customValues[m.id] ?? 0);
+    exactSum += val;
+    splits[m.id] = Math.round(val * 100) / 100;
+  }
+  if (Math.abs(exactSum - totalAmount) > 0.5) {
+    return {
+      splits,
+      error: `Exact shares add up to ₹${exactSum.toFixed(2)} (must equal ₹${totalAmount.toFixed(2)}).`,
+    };
+  }
+  return { splits, error: null };
 }
 
 export interface GroupSummary {

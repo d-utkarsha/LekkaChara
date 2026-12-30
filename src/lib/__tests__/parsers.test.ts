@@ -36,7 +36,7 @@ describe('BHIM / UPI SMS parser & category guesser', () => {
 
 describe('Excel import & round-trip export', () => {
   it('imports the real Expense_Tracker_Final 2026.xlsx accurately with valid dates only', () => {
-    const filePath = path.resolve(__dirname, '../../../../Expense_Tracker_Final 2026.xlsx');
+    const filePath = path.resolve(__dirname, '../../../../spreadsheets/Expense_Tracker_Final 2026.xlsx');
     const rawBuf = fs.readFileSync(filePath);
     const arrayBuf = rawBuf.buffer.slice(rawBuf.byteOffset, rawBuf.byteOffset + rawBuf.byteLength);
 

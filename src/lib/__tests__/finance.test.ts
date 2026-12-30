@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildWhatsAppSplitSummary,
+  calculateSplitShares,
   clampDayToMonth,
   computeGroupSummary,
   computeMonthBudgetStats,
@@ -265,5 +266,37 @@ describe('1-on-1 & Group Split ledger math', () => {
     const summary = computeGroupSummary(trio, expenses);
     expect(summary.selfNet).toBe(2000);
     expect(summary.settlements).toHaveLength(2);
+  });
+
+  it('excludes unticked members accurately across equal, 100% others, and exact splits', () => {
+    const members = [
+      { id: 'me', name: 'You', isSelf: true },
+      { id: 'a', name: 'Karthik', isSelf: false },
+      { id: 'b', name: 'Divya', isSelf: false },
+      { id: 'c', name: 'Rohan', isSelf: false },
+    ];
+
+    // Equal split excluding Rohan ('c') -> 900 / 3 = 300 each, Rohan = 0
+    const eq = calculateSplitShares(members, ['me', 'a', 'b'], 'me', 'equal', 900);
+    expect(eq.error).toBeNull();
+    expect(eq.splits).toEqual({ me: 300, a: 300, b: 300, c: 0 });
+
+    // 100% Others excluding Rohan -> You paid 1000 for Karthik & Divya only -> 500 each
+    const fullOther = calculateSplitShares(members, ['me', 'a', 'b'], 'me', 'full_other', 1000);
+    expect(fullOther.error).toBeNull();
+    expect(fullOther.splits).toEqual({ me: 0, a: 500, b: 500, c: 0 });
+
+    // Exact split excluding Karthik & Rohan
+    const exact = calculateSplitShares(members, ['me', 'b'], 'me', 'exact', 500, {
+      me: '200',
+      b: '300',
+      a: '999', // excluded, ignored
+    });
+    expect(exact.error).toBeNull();
+    expect(exact.splits).toEqual({ me: 200, a: 0, b: 300, c: 0 });
+
+    // Validation when 0 members are ticked
+    const empty = calculateSplitShares(members, [], 'me', 'equal', 500);
+    expect(empty.error).not.toBeNull();
   });
 });

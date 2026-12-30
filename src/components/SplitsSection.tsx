@@ -36,6 +36,7 @@ import {
 import { AVATAR_EMOJIS, PASTEL_STYLES } from '../lib/constants';
 import {
   buildWhatsAppSplitSummary,
+  calculateSplitShares,
   computeGroupSummary,
   formatINR,
   toISODate,
@@ -120,6 +121,7 @@ export function SplitsSection({
   const [expCategory, setExpCategory] = useState(categories[0]?.name ?? 'Food');
   const [expDate, setExpDate] = useState(() => toISODate(new Date()));
   const [paidById, setPaidById] = useState('me');
+  const [includedIds, setIncludedIds] = useState<string[]>([]);
   const [splitType, setSplitType] = useState<SplitType>('equal');
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
   const [splitValidationErr, setSplitValidationErr] = useState<string | null>(null);
@@ -332,6 +334,7 @@ export function SplitsSection({
     setExpCategory(categories[0]?.name ?? 'Food');
     setExpDate(toISODate(new Date()));
     setPaidById(selfMember?.id ?? activeGroup.members[0].id);
+    setIncludedIds(activeGroup.members.map((m) => m.id));
     setSplitType(activeGroup.isDirectPerson ? 'full_other' : 'equal');
     setCustomValues({});
     setSplitValidationErr(null);
@@ -348,6 +351,10 @@ export function SplitsSection({
     setExpCategory(exp.categoryName);
     setExpDate(exp.expenseDate);
     setPaidById(exp.paidByMemberId);
+    const ticked = activeGroup.members
+      .filter((m) => (exp.splits[m.id] ?? 0) > 0)
+      .map((m) => m.id);
+    setIncludedIds(ticked.length > 0 ? ticked : activeGroup.members.map((m) => m.id));
     setSplitType(exp.splitType);
     const cv: Record<string, string> = {};
     for (const m of activeGroup.members) {
@@ -364,56 +371,23 @@ export function SplitsSection({
     setExpModalOpen(true);
   };
 
+  const toggleIncludedMember = (memberId: string) => {
+    setSplitValidationErr(null);
+    setIncludedIds((prev) =>
+      prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId]
+    );
+  };
+
   const computeSplitsMap = (): { splits: Record<string, number>; error: string | null } => {
     if (!activeGroup) return { splits: {}, error: 'No active group' };
-    const total = Number(expAmount) || 0;
-    const members = activeGroup.members;
-    const splits: Record<string, number> = {};
-
-    if (splitType === 'equal') {
-      const share = Math.round((total / members.length) * 100) / 100;
-      members.forEach((m, idx) => {
-        splits[m.id] =
-          idx === 0 ? Math.round((total - share * (members.length - 1)) * 100) / 100 : share;
-      });
-      return { splits, error: null };
-    }
-
-    if (splitType === 'full_other') {
-      const others = members.filter((m) => m.id !== paidById);
-      const each = others.length > 0 ? Math.round((total / others.length) * 100) / 100 : total;
-      for (const m of members) {
-        splits[m.id] = m.id === paidById ? 0 : each;
-      }
-      return { splits, error: null };
-    }
-
-    if (splitType === 'percent') {
-      let pctSum = 0;
-      for (const m of members) {
-        const pct = Number(customValues[m.id] ?? 0);
-        pctSum += pct;
-        splits[m.id] = Math.round(((total * pct) / 100) * 100) / 100;
-      }
-      if (Math.abs(pctSum - 100) > 0.5) {
-        return { splits, error: `Percentages add up to ${pctSum}% (must equal 100%).` };
-      }
-      return { splits, error: null };
-    }
-
-    let exactSum = 0;
-    for (const m of members) {
-      const val = Number(customValues[m.id] ?? 0);
-      exactSum += val;
-      splits[m.id] = Math.round(val * 100) / 100;
-    }
-    if (Math.abs(exactSum - total) > 0.5) {
-      return {
-        splits,
-        error: `Exact shares add up to ₹${exactSum.toFixed(2)} (must equal ₹${total.toFixed(2)}).`,
-      };
-    }
-    return { splits, error: null };
+    return calculateSplitShares(
+      activeGroup.members,
+      includedIds,
+      paidById,
+      splitType,
+      Number(expAmount) || 0,
+      customValues
+    );
   };
 
   const handleSaveSplitExpense = async (e: React.FormEvent) => {
@@ -1374,6 +1348,54 @@ export function SplitsSection({
               </div>
 
               <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-semibold text-[#647084]">
+                    Split Between ({includedIds.length}/{activeGroup.members.length} ticked)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setIncludedIds(
+                        includedIds.length === activeGroup.members.length
+                          ? []
+                          : activeGroup.members.map((m) => m.id)
+                      )
+                    }
+                    className="text-[11px] font-semibold text-[#9B89D9]"
+                  >
+                    {includedIds.length === activeGroup.members.length ? 'Uncheck All' : 'Select All'}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 mb-3">
+                  {activeGroup.members.map((m) => {
+                    const checked = includedIds.includes(m.id);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => toggleIncludedMember(m.id)}
+                        className={`px-3 py-1.5 rounded-2xl text-xs font-semibold flex items-center gap-1.5 border transition ${
+                          checked
+                            ? 'bg-[#E6F4EE] dark:bg-[#1E332B] text-[#2D755C] dark:text-[#84D1B5] border-[#5EA38C]/50'
+                            : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#9AA5B8] border-transparent line-through opacity-65'
+                        }`}
+                      >
+                        <span
+                          className={`w-4 h-4 rounded-md flex items-center justify-center text-[10px] ${
+                            checked
+                              ? 'bg-[#5EA38C] text-white'
+                              : 'border border-[#9AA5B8]/50 text-transparent'
+                          }`}
+                        >
+                          ✓
+                        </span>
+                        <span>{m.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <span className="block text-xs font-semibold text-[#647084] mb-1.5">How to Split?</span>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {[
@@ -1409,22 +1431,24 @@ export function SplitsSection({
 
                 {(splitType === 'exact' || splitType === 'percent') && (
                   <div className="mt-2.5 space-y-2 p-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
-                    {activeGroup.members.map((m) => (
-                      <div key={m.id} className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium">{m.name}</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={customValues[m.id] ?? ''}
-                          onChange={(e) => {
-                            setCustomValues((prev) => ({ ...prev, [m.id]: e.target.value }));
-                            setSplitValidationErr(null);
-                          }}
-                          placeholder={splitType === 'percent' ? '%' : '₹'}
-                          className="w-24 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#161B26] text-xs outline-none"
-                        />
-                      </div>
-                    ))}
+                    {activeGroup.members
+                      .filter((m) => includedIds.includes(m.id))
+                      .map((m) => (
+                        <div key={m.id} className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium">{m.name}</span>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={customValues[m.id] ?? ''}
+                            onChange={(e) => {
+                              setCustomValues((prev) => ({ ...prev, [m.id]: e.target.value }));
+                              setSplitValidationErr(null);
+                            }}
+                            placeholder={splitType === 'percent' ? '%' : '₹'}
+                            className="w-24 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#161B26] text-xs outline-none"
+                          />
+                        </div>
+                      ))}
                   </div>
                 )}
 
