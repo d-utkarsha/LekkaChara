@@ -509,7 +509,7 @@ export function SplitsSection({
   }, [activeGroup]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Top Trips / People / Groups Strip + Join Button */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {groups.map((g) => {
@@ -594,7 +594,7 @@ export function SplitsSection({
       {activeGroup && summary && (
         <>
           {/* Hero Card + Sub-Tab Navigation */}
-          <div className="rounded-3xl pastel-split-hero p-5 shadow-xs border border-black/5 dark:border-white/8 space-y-4">
+          <div className="rounded-3xl pastel-split-hero p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div
@@ -606,7 +606,7 @@ export function SplitsSection({
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-display text-xl font-bold text-[#171C26] dark:text-white">
+                    <h2 className="type-hero text-2xl font-bold text-[#141923] dark:text-white">
                       {activeGroup.name}
                     </h2>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/85 dark:bg-[#1F2636] text-[#647084] capitalize">
@@ -663,11 +663,11 @@ export function SplitsSection({
             {/* Net Position & Actions */}
             <div className="p-3.5 rounded-2xl bg-white/85 dark:bg-[#1F2636] flex flex-wrap items-center justify-between gap-3">
               <div>
-                <span className="text-[11px] font-semibold text-[#647084] dark:text-[#9AA5B8]">
+                <span className="type-eyebrow text-[#586377] dark:text-[#A6B1C4]">
                   Your Net Position
                 </span>
                 <p
-                  className={`font-display text-xl font-bold tabular-nums mt-0.5 ${
+                  className={`font-serif-display text-xl sm:text-2xl font-bold tabular-nums mt-0.5 ${
                     summary.selfNet > 0.01
                       ? 'text-[#2D755C] dark:text-[#84D1B5]'
                       : summary.selfNet < -0.01
@@ -720,7 +720,7 @@ export function SplitsSection({
                     key={t.id}
                     type="button"
                     onClick={() => setSubTab(t.id as SplitSubTab)}
-                    className={`py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
+                    className={`py-2 rounded-xl font-label text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
                       active
                         ? 'bg-[#9B89D9] text-white shadow-xs'
                         : 'text-[#647084] dark:text-[#9AA5B8]'

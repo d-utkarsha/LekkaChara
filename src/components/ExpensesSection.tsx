@@ -149,13 +149,13 @@ export function ExpensesSection({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Top Month Hero Card */}
-      <div className="rounded-3xl pastel-hero-light p-5 shadow-xs border border-black/5 dark:border-white/8">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div className="rounded-3xl pastel-hero-light p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div>
-            <p className="text-xs font-semibold text-[#5EA38C]">Monthly Spend</p>
-            <h2 className="font-display text-2xl font-bold text-[#171C26] dark:text-white">{label}</h2>
+            <p className="type-eyebrow text-[#3D856E] dark:text-[#84D1B5]">Monthly Spend</p>
+            <h2 className="type-hero text-2xl sm:text-3xl font-bold text-[#141923] dark:text-white mt-0.5">{label}</h2>
           </div>
 
           <div className="flex items-center gap-2">
@@ -182,22 +182,22 @@ export function ExpensesSection({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="rounded-2xl bg-[#E6F4EE]/90 dark:bg-[#1E332B]/80 p-3 border border-[#BCE2D2]/50 dark:border-transparent">
-            <span className="text-[11px] font-semibold text-[#2D755C] dark:text-[#84D1B5]">Daily</span>
-            <p className="text-base sm:text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+        <div className="grid grid-cols-3 gap-3">
+          <div className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/85 p-3.5 border border-[#BCE2D2]/60 dark:border-transparent">
+            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5]">Daily</span>
+            <p className="font-serif-display text-lg sm:text-xl font-bold tabular-nums text-[#141923] dark:text-white mt-1">
               {formatINR(regularTotal, hideAmounts, decimals)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#EFEAFF]/90 dark:bg-[#2B2542]/80 p-3 border border-[#D4C8FA]/50 dark:border-transparent">
-            <span className="text-[11px] font-semibold text-[#6248B5] dark:text-[#C5B6FF]">Extra</span>
-            <p className="text-base sm:text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+          <div className="rounded-2xl bg-[#EFEAFF]/95 dark:bg-[#2B2542]/85 p-3.5 border border-[#D4C8FA]/60 dark:border-transparent">
+            <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF]">Extra</span>
+            <p className="font-serif-display text-lg sm:text-xl font-bold tabular-nums text-[#141923] dark:text-white mt-1">
               {formatINR(extraTotal, hideAmounts, decimals)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#E8F2FF]/90 dark:bg-[#1E2E45]/80 p-3 border border-[#C3DCFC]/50 dark:border-transparent">
-            <span className="text-[11px] font-semibold text-[#2E64AD] dark:text-[#8FC0FF]">Grand Total</span>
-            <p className="text-base sm:text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+          <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/85 p-3.5 border border-[#C3DCFC]/60 dark:border-transparent">
+            <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF]">Grand Total</span>
+            <p className="font-serif-display text-lg sm:text-xl font-bold tabular-nums text-[#141923] dark:text-white mt-1">
               {formatINR(regularTotal + extraTotal, hideAmounts, decimals)}
             </p>
           </div>
@@ -226,7 +226,7 @@ export function ExpensesSection({
         <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 sm:p-5 shadow-xs border border-black/5 dark:border-white/5">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <span className="font-display text-xs font-bold text-[#171C26] dark:text-white">
+              <span className="font-heading text-sm font-bold text-[#141923] dark:text-white">
                 Daily Spend Heatmap ({daysInMonth} days)
               </span>
               {selectedDay !== null && (

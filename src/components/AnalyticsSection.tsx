@@ -173,13 +173,13 @@ export function AnalyticsSection({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Top Year & Month Picker + Summary */}
-      <div className="rounded-3xl pastel-hero-light p-5 shadow-xs border border-black/5 dark:border-white/8">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+      <div className="rounded-3xl pastel-hero-light p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
           <div>
-            <p className="text-xs font-semibold text-[#9B89D9]">Analytics & Year Archive</p>
-            <h2 className="font-display text-2xl font-bold text-[#171C26] dark:text-white">
+            <p className="type-eyebrow text-[#6248B5] dark:text-[#C5B6FF]">Analytics & Year Archive</p>
+            <h2 className="type-hero text-2xl sm:text-3xl font-bold text-[#141923] dark:text-white mt-0.5">
               {activeYear} Overview
             </h2>
           </div>
@@ -205,36 +205,36 @@ export function AnalyticsSection({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div className="rounded-2xl bg-[#E8F2FF]/80 dark:bg-[#1A263A] p-3">
-            <span className="text-[11px] font-semibold text-[#2E64AD] dark:text-[#8FC0FF]">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="rounded-2xl bg-[#E8F2FF]/85 dark:bg-[#1A263A] p-3.5">
+            <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF]">
               Year Total
             </span>
-            <p className="text-base font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+            <p className="font-serif-display text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
               {formatINR(yearSummary.totalYear, hideAmounts, decimals)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#EFEAFF]/80 dark:bg-[#241E38] p-3">
-            <span className="text-[11px] font-semibold text-[#6248B5] dark:text-[#C5B6FF]">
+          <div className="rounded-2xl bg-[#EFEAFF]/85 dark:bg-[#241E38] p-3.5">
+            <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF]">
               Active Mo Avg
             </span>
-            <p className="text-base font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+            <p className="font-serif-display text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
               {formatINR(yearSummary.avgActiveMonth, hideAmounts, decimals)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#FFEAF1]/80 dark:bg-[#3B222C]/75 p-3">
-            <span className="text-[11px] font-semibold text-[#B5436B] dark:text-[#FF9EBF]">
+          <div className="rounded-2xl bg-[#FFEAF1]/85 dark:bg-[#3B222C]/75 p-3.5">
+            <span className="type-eyebrow text-[#A8385E] dark:text-[#FF9EBF]">
               Highest ({yearSummary.totalYear > 0 ? yearSummary.highest.fullName.slice(0, 3) : '—'})
             </span>
-            <p className="text-base font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+            <p className="font-serif-display text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
               {formatINR(yearSummary.highest.total, hideAmounts, decimals)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#E6F4EE]/80 dark:bg-[#1E332B]/75 p-3">
-            <span className="text-[11px] font-semibold text-[#2D755C] dark:text-[#84D1B5]">
+          <div className="rounded-2xl bg-[#E6F4EE]/85 dark:bg-[#1E332B]/75 p-3.5">
+            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5]">
               Lowest ({yearSummary.totalYear > 0 ? yearSummary.lowest.fullName.slice(0, 3) : '—'})
             </span>
-            <p className="text-base font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+            <p className="font-serif-display text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
               {formatINR(yearSummary.lowest.total, hideAmounts, decimals)}
             </p>
           </div>

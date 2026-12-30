@@ -7,34 +7,27 @@
     --surface-bg: #f5f7fc;
     --surface-card: #ffffff;
     --surface-subtle: #edf1f8;
-    --ink-primary: #171c26;
-    --ink-secondary: #647084;
+    --ink-primary: #141923;
+    --ink-secondary: #586377;
   }
 
   .dark {
     --surface-bg: #0d1017;
     --surface-card: #161b26;
     --surface-subtle: #1f2636;
-    --ink-primary: #f4f6fb;
-    --ink-secondary: #9aa5b8;
+    --ink-primary: #f5f7fc;
+    --ink-secondary: #a6b1c4;
   }
 
   html,
   body {
     background-color: var(--surface-bg);
     color: var(--ink-primary);
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+    font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overscroll-behavior-y: contain;
-  }
-
-  h1,
-  h2,
-  h3,
-  .font-display {
-    font-family: 'Outfit', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    letter-spacing: -0.02em;
   }
 
   .tabular-nums {
@@ -42,25 +35,56 @@
   }
 }
 
-/* Soft pastel gradient hero surfaces */
+/* Figma-inspired 4-font typography hierarchy */
+.font-serif-display {
+  font-family: 'Playfair Display', Georgia, serif;
+  letter-spacing: -0.015em;
+}
+
+.font-heading,
+h2,
+h3 {
+  font-family: 'Raleway', 'Poppins', sans-serif;
+  letter-spacing: -0.01em;
+}
+
+.font-label {
+  font-family: 'Josefin Sans', 'Poppins', sans-serif;
+}
+
+.type-eyebrow {
+  font-family: 'Josefin Sans', 'Poppins', sans-serif;
+  font-size: 0.6875rem; /* 11px */
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.type-hero {
+  font-family: 'Playfair Display', Georgia, serif;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+/* Soft pastel gradient hero surfaces with balanced contrast */
 .pastel-hero-light {
-  background: linear-gradient(135deg, #ffffff 0%, #f3faf7 48%, #f2f6ff 100%);
+  background: linear-gradient(135deg, #ffffff 0%, #f1faf6 50%, #eff5ff 100%);
 }
 .dark .pastel-hero-light {
-  background: linear-gradient(135deg, #161b26 0%, #162421 52%, #182032 100%);
+  background: linear-gradient(135deg, #161b26 0%, #152521 52%, #172135 100%);
 }
 
 .pastel-split-hero {
-  background: linear-gradient(135deg, #ffffff 0%, #f7f3ff 52%, #fff5f8 100%);
+  background: linear-gradient(135deg, #ffffff 0%, #f6f1ff 52%, #fff3f7 100%);
 }
 .dark .pastel-split-hero {
-  background: linear-gradient(135deg, #161b26 0%, #211c33 55%, #281c28 100%);
+  background: linear-gradient(135deg, #161b26 0%, #211c34 55%, #291c28 100%);
 }
 
 @keyframes sheetUp {
   from {
     opacity: 0;
-    transform: translateY(18px) scale(0.985);
+    transform: translateY(16px) scale(0.985);
   }
   to {
     opacity: 1;

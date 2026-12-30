@@ -141,13 +141,13 @@ export function BudgetSection({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Header & Budget Ring Card */}
-      <div className="rounded-3xl pastel-hero-light p-5 shadow-xs border border-black/5 dark:border-white/8">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+      <div className="rounded-3xl pastel-hero-light p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
           <div>
-            <p className="text-xs font-semibold text-[#6E9FE0]">Budget & Daily Allowance</p>
-            <h2 className="font-display text-2xl font-bold text-[#171C26] dark:text-white">{label}</h2>
+            <p className="type-eyebrow text-[#2E64AD] dark:text-[#8FC0FF]">Budget & Daily Allowance</p>
+            <h2 className="type-hero text-2xl sm:text-3xl font-bold text-[#141923] dark:text-white mt-0.5">{label}</h2>
           </div>
           <MonthYearPicker value={selectedYM} onChange={onChangeYM} expenses={expenses} />
         </div>
@@ -188,10 +188,10 @@ export function BudgetSection({
           <div className="flex-1 w-full space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-xs text-[#647084] dark:text-[#9AA5B8]">Amount Left</span>
+                <span className="type-eyebrow text-[#586377] dark:text-[#A6B1C4]">Amount Left</span>
                 <p
-                  className={`font-display text-2xl font-bold tabular-nums ${
-                    stats.amountLeft < 0 ? 'text-rose-500' : 'text-[#171C26] dark:text-white'
+                  className={`font-serif-display text-2xl sm:text-3xl font-bold tabular-nums mt-0.5 ${
+                    stats.amountLeft < 0 ? 'text-rose-500' : 'text-[#141923] dark:text-white'
                   }`}
                 >
                   {formatINR(stats.amountLeft, hideAmounts, decimals)}
@@ -295,51 +295,51 @@ export function BudgetSection({
       </div>
 
       {/* 4 Colorful Bento Metric Cards */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-3xl bg-[#E6F4EE]/75 dark:bg-[#182B25] p-4 shadow-xs border border-[#BCE2D2]/50 dark:border-white/5">
-          <span className="text-xs font-semibold text-[#2D755C] dark:text-[#84D1B5]">
+      <div className="grid grid-cols-2 gap-4">
+        <div className="rounded-3xl bg-[#E6F4EE]/80 dark:bg-[#182B25] p-5 shadow-xs border border-[#BCE2D2]/60 dark:border-white/5">
+          <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5]">
             Max Allowed / Day
           </span>
-          <p className="font-display text-2xl font-bold tabular-nums text-[#171C26] dark:text-white mt-1">
+          <p className="font-serif-display text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
             {formatINR(stats.maxAllowedPerDay, hideAmounts, decimals)}
           </p>
-          <p className="text-[11px] text-[#2D755C]/80 dark:text-[#84D1B5]/80 mt-1">
+          <p className="text-[11px] text-[#256750]/85 dark:text-[#84D1B5]/85 mt-1">
             Across {stats.daysRemaining} remaining day{stats.daysRemaining === 1 ? '' : 's'}
           </p>
         </div>
 
-        <div className="rounded-3xl bg-[#E8F2FF]/80 dark:bg-[#1A263A] p-4 shadow-xs border border-[#C3DCFC]/50 dark:border-white/5">
-          <span className="text-xs font-semibold text-[#2E64AD] dark:text-[#8FC0FF]">
+        <div className="rounded-3xl bg-[#E8F2FF]/85 dark:bg-[#1A263A] p-5 shadow-xs border border-[#C3DCFC]/60 dark:border-white/5">
+          <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF]">
             Daily Average
           </span>
-          <p className="font-display text-2xl font-bold tabular-nums text-[#171C26] dark:text-white mt-1">
+          <p className="font-serif-display text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
             {formatINR(stats.dailyAverage, hideAmounts, decimals)}
           </p>
-          <p className="text-[11px] text-[#2E64AD]/80 dark:text-[#8FC0FF]/80 mt-1">
+          <p className="text-[11px] text-[#25589E]/85 dark:text-[#8FC0FF]/85 mt-1">
             Over {stats.daysElapsed} elapsed day{stats.daysElapsed === 1 ? '' : 's'}
           </p>
         </div>
 
-        <div className="rounded-3xl bg-[#EFEAFF]/75 dark:bg-[#241E38] p-4 shadow-xs border border-[#D4C8FA]/50 dark:border-white/5">
-          <span className="text-xs font-semibold text-[#6248B5] dark:text-[#C5B6FF]">
+        <div className="rounded-3xl bg-[#EFEAFF]/80 dark:bg-[#241E38] p-5 shadow-xs border border-[#D4C8FA]/60 dark:border-white/5">
+          <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF]">
             Spent This Month
           </span>
-          <p className="font-display text-xl font-bold tabular-nums text-[#171C26] dark:text-white mt-1">
+          <p className="font-serif-display text-xl sm:text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
             {formatINR(stats.trackedSpent, hideAmounts, decimals)}
           </p>
-          <p className="text-[11px] text-[#6248B5]/80 dark:text-[#C5B6FF]/80 mt-1">
+          <p className="text-[11px] text-[#563DA8]/85 dark:text-[#C5B6FF]/85 mt-1">
             Ideal pace: {formatINR(stats.initialDailyTarget, hideAmounts, decimals)}/day
           </p>
         </div>
 
-        <div className="rounded-3xl bg-[#FFEFE6]/80 dark:bg-[#2F211B] p-4 shadow-xs border border-[#F7CBB2]/50 dark:border-white/5">
-          <span className="text-xs font-semibold text-[#B8572A] dark:text-[#FFB08A]">
+        <div className="rounded-3xl bg-[#FFEFE6]/85 dark:bg-[#2F211B] p-5 shadow-xs border border-[#F7CBB2]/60 dark:border-white/5">
+          <span className="type-eyebrow text-[#A84D24] dark:text-[#FFB08A]">
             Today’s Spend
           </span>
-          <p className="font-display text-xl font-bold tabular-nums text-[#171C26] dark:text-white mt-1">
+          <p className="font-serif-display text-xl sm:text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
             {formatINR(stats.todaySpent, hideAmounts, decimals)}
           </p>
-          <p className="text-[11px] text-[#B8572A]/85 dark:text-[#FFB08A]/85 font-medium mt-1">
+          <p className="text-[11px] text-[#A84D24]/90 dark:text-[#FFB08A]/90 font-medium mt-1">
             {stats.todaySpent <= stats.maxAllowedPerDay
               ? 'Within safe limit'
               : 'Above today’s allowance'}

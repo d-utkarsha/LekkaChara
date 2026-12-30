@@ -134,9 +134,9 @@ export function SettingsSection({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Cloud Sync Card */}
-      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
+      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B] text-[#5EA38C] flex items-center justify-center">
@@ -199,7 +199,7 @@ export function SettingsSection({
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
         <div className="flex items-center gap-2">
           <Sliders className="w-4 h-4 text-[#5EA38C]" />
-          <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+          <h3 className="font-heading text-base font-bold text-[#141923] dark:text-white">
             Profile, Budget Defaults & Format
           </h3>
         </div>
@@ -332,7 +332,7 @@ export function SettingsSection({
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
         <div className="flex items-center gap-2">
           <Lock className="w-4 h-4 text-[#9B89D9]" />
-          <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+          <h3 className="font-heading text-base font-bold text-[#141923] dark:text-white">
             Theme, Colour Palette, Privacy & PIN
           </h3>
         </div>
@@ -448,7 +448,7 @@ export function SettingsSection({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Palette className="w-4 h-4 text-[#F4976C]" />
-            <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+            <h3 className="font-heading text-base font-bold text-[#141923] dark:text-white">
               Custom Category Studio
             </h3>
           </div>

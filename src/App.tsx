@@ -162,8 +162,8 @@ export function App() {
           <div className="flex items-center gap-3 px-1">
             <img src="./icon-192.png" alt={APP_NAME} className="w-10 h-10 rounded-2xl shadow-xs" />
             <div>
-              <h1 className="font-display text-base font-bold leading-tight">{APP_NAME}</h1>
-              <p className="text-[11px] text-[#647084] dark:text-[#9AA5B8]">{APP_TAGLINE}</p>
+              <h1 className="font-serif-display text-lg font-bold leading-tight">{APP_NAME}</h1>
+              <p className="font-label text-[11px] text-[#586377] dark:text-[#A6B1C4]">{APP_TAGLINE}</p>
             </div>
           </div>
 
@@ -185,10 +185,10 @@ export function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full px-3.5 py-2.5 rounded-2xl text-sm font-semibold flex items-center gap-3 transition ${
+                  className={`w-full px-3.5 py-2.5 rounded-2xl font-label text-sm font-semibold flex items-center gap-3 transition ${
                     active
                       ? 'bg-[#E6F4EE] dark:bg-[#1E332B] text-[#2D755C] dark:text-[#84D1B5]'
-                      : 'text-[#647084] dark:text-[#9AA5B8] hover:bg-black/5 dark:hover:bg-white/5'
+                      : 'text-[#586377] dark:text-[#A6B1C4] hover:bg-black/5 dark:hover:bg-white/5'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -199,10 +199,10 @@ export function App() {
             <button
               type="button"
               onClick={() => setActiveTab('settings')}
-              className={`w-full px-3.5 py-2.5 rounded-2xl text-sm font-semibold flex items-center gap-3 transition ${
+              className={`w-full px-3.5 py-2.5 rounded-2xl font-label text-sm font-semibold flex items-center gap-3 transition ${
                 activeTab === 'settings'
                   ? 'bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF]'
-                  : 'text-[#647084] dark:text-[#9AA5B8] hover:bg-black/5 dark:hover:bg-white/5'
+                  : 'text-[#586377] dark:text-[#A6B1C4] hover:bg-black/5 dark:hover:bg-white/5'
               }`}
             >
               <Settings className="w-4 h-4" />
@@ -266,8 +266,8 @@ export function App() {
           <div className="flex items-center gap-2.5 min-w-0">
             <img src="./icon-192.png" alt={APP_NAME} className="w-8 h-8 rounded-xl shadow-xs shrink-0" />
             <div className="min-w-0">
-              <span className="font-display text-sm font-bold block leading-tight">{APP_NAME}</span>
-              <span className="text-[10px] text-[#647084] dark:text-[#9AA5B8] block truncate">
+              <span className="font-serif-display text-base font-bold block leading-tight">{APP_NAME}</span>
+              <span className="font-label text-[10px] text-[#586377] dark:text-[#A6B1C4] block truncate">
                 {APP_TAGLINE}
               </span>
             </div>
@@ -336,7 +336,7 @@ export function App() {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-4xl mx-auto px-4 pt-4 pb-28 md:py-7 md:px-8">
+        <main className="flex-1 w-full max-w-4xl mx-auto px-4 pt-5 pb-28 md:py-8 md:px-8 space-y-5">
           {joinBanner && (
             <div className="mb-4 px-4 py-2.5 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold flex items-center justify-between">
               <span>{joinBanner}</span>
@@ -473,7 +473,7 @@ export function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center py-1 text-[10px] font-semibold transition ${
+                className={`flex flex-col items-center py-1 font-label text-[10px] font-semibold transition ${
                   active ? 'text-[#5EA38C]' : 'text-[#647084] dark:text-[#9AA5B8]'
                 }`}
               >
@@ -503,7 +503,7 @@ export function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center py-1 text-[10px] font-semibold transition ${
+                className={`flex flex-col items-center py-1 font-label text-[10px] font-semibold transition ${
                   active ? 'text-[#5EA38C]' : 'text-[#647084] dark:text-[#9AA5B8]'
                 }`}
               >
