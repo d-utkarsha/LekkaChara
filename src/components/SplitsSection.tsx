@@ -43,6 +43,7 @@ import {
 } from '../lib/finance';
 import { exportSplitGroupToExcel } from '../lib/parsers';
 import { exportSplitReportPdf } from '../lib/pdfExport';
+import { playModalOpenChime, playPopTick } from '../lib/sound';
 import type {
   AppSettings,
   Category,
@@ -74,6 +75,7 @@ interface SplitsSectionProps {
 }
 
 type SplitSubTab = 'ledger' | 'analysis' | 'overview';
+type SplitScopeFilter = 'all' | GroupKind;
 
 export function SplitsSection({
   groups,
@@ -93,6 +95,7 @@ export function SplitsSection({
 }: SplitsSectionProps) {
   const [activeGroupId, setActiveGroupId] = useState<string>(groups[0]?.id ?? '');
   const [subTab, setSubTab] = useState<SplitSubTab>('ledger');
+  const [scopeFilter, setScopeFilter] = useState<SplitScopeFilter>('all');
   const [catFilter, setCatFilter] = useState<string>('All');
   const [memberFilter, setMemberFilter] = useState<string>('All');
   const [copiedSummary, setCopiedSummary] = useState(false);
@@ -131,6 +134,36 @@ export function SplitsSection({
   const decimals = settings.showDecimals ? 2 : 0;
   const hideAmounts = settings.hideAmounts;
   const curSymbol = settings.currencySymbol ?? '₹';
+
+  // Aggregate Pay / Receive totals across 1-on-1, Trip, and Group workspaces
+  const overallPortfolio = useMemo(() => {
+    const perGroup = groups.map((g) => {
+      const gExps = splitExpenses.filter((e) => e.groupId === g.id);
+      const s = computeGroupSummary(g, gExps);
+      return {
+        group: g,
+        selfNet: Math.round(s.selfNet * 100) / 100,
+        totalSpend: Math.round(s.totalGroupSpend * 100) / 100,
+      };
+    });
+    const scoped =
+      scopeFilter === 'all'
+        ? perGroup
+        : perGroup.filter((item) => item.group.groupType === scopeFilter);
+
+    let toReceive = 0;
+    let toPay = 0;
+    for (const item of scoped) {
+      if (item.selfNet > 0.01) toReceive += item.selfNet;
+      else if (item.selfNet < -0.01) toPay += Math.abs(item.selfNet);
+    }
+    return {
+      scoped,
+      toReceive: Math.round(toReceive * 100) / 100,
+      toPay: Math.round(toPay * 100) / 100,
+      netBalance: Math.round((toReceive - toPay) * 100) / 100,
+    };
+  }, [groups, splitExpenses, scopeFilter]);
 
   const activeGroup = useMemo(
     () => groups.find((g) => g.id === activeGroupId) ?? groups[0] ?? null,
@@ -220,6 +253,7 @@ export function SplitsSection({
   }, [activeGroup, groupExpenses, summary, categories]);
 
   const openNewGroupModal = (kind: GroupKind = 'trip') => {
+    playModalOpenChime(settings.soundEffects);
     setEditingGroupId(null);
     setGroupType(kind);
     setGroupName('');
@@ -231,6 +265,7 @@ export function SplitsSection({
   };
 
   const openEditGroupModal = (g: SplitGroup) => {
+    playModalOpenChime(settings.soundEffects);
     setEditingGroupId(g.id);
     setGroupType(g.groupType);
     setGroupName(g.name);
@@ -510,49 +545,193 @@ export function SplitsSection({
   }, [activeGroup]);
 
   return (
-    <div className="space-y-5">
-      {/* Top Trips / People / Groups Strip + Join Button */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {groups.map((g) => {
-          const isActive = activeGroup?.id === g.id;
-          const style = PASTEL_STYLES[g.color] ?? PASTEL_STYLES.lavender;
-          return (
-            <button
-              key={g.id}
-              type="button"
-              onClick={() => {
-                setActiveGroupId(g.id);
-                setCatFilter('All');
-                setMemberFilter('All');
-              }}
-              className={`px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-2 whitespace-nowrap transition ${
-                isActive
-                  ? `${style.bg} ${style.darkBg} ${style.text} ${style.darkText} ring-2 ${style.ring}`
-                  : 'bg-white dark:bg-[#161B26] text-[#647084] dark:text-[#9AA5B8] border border-black/5 dark:border-white/5'
-              }`}
-            >
-              <span className="text-base">{g.avatarEmoji}</span>
-              <span>{g.name}</span>
-            </button>
-          );
-        })}
+    <div className="space-y-4">
+      {/* SEPARATE PAY & RECEIVE OVERVIEW (1-on-1 / Trip / Group) */}
+      {groups.length > 0 && (
+        <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 sm:p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="type-eyebrow text-[10px]" style={{ color: 'var(--accent-primary)' }}>
+                Overall Pay &amp; Receive
+              </p>
+              <h3 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
+                Balance Across Splits
+              </h3>
+            </div>
 
+            <div className="flex flex-wrap gap-1 p-1 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'person', label: '🧑 1-on-1' },
+                  { id: 'trip', label: '✈️ Trips' },
+                  { id: 'group', label: '🏠 Groups' },
+                ] as const
+              ).map((tab) => {
+                const active = scopeFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      playPopTick(settings.soundEffects);
+                      setScopeFilter(tab.id);
+                    }}
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold tactile-press ${
+                      active ? 'accent-btn shadow-2xs' : 'text-[#586377] dark:text-[#A6B1C4]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="rounded-2xl bg-[#E6F4EE]/90 dark:bg-[#1E332B]/85 p-3 flex flex-col justify-between min-w-0">
+              <span className="type-eyebrow text-[9.5px] sm:text-[10px] text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
+                To Receive
+              </span>
+              <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#256750] dark:text-[#84D1B5] mt-2">
+                {formatINR(overallPortfolio.toReceive, hideAmounts, decimals, curSymbol)}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-[#FFEAF1]/90 dark:bg-[#3B222C]/85 p-3 flex flex-col justify-between min-w-0">
+              <span className="type-eyebrow text-[9.5px] sm:text-[10px] text-[#A8385E] dark:text-[#FF9EBF] whitespace-nowrap truncate">
+                To Pay
+              </span>
+              <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#A8385E] dark:text-[#FF9EBF] mt-2">
+                {formatINR(overallPortfolio.toPay, hideAmounts, decimals, curSymbol)}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-[#E8F2FF]/90 dark:bg-[#1E2E45]/85 p-3 flex flex-col justify-between min-w-0">
+              <span className="type-eyebrow text-[9.5px] sm:text-[10px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
+                Net Balance
+              </span>
+              <p
+                className={`font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap mt-2 ${
+                  overallPortfolio.netBalance > 0.01
+                    ? 'text-[#256750] dark:text-[#84D1B5]'
+                    : overallPortfolio.netBalance < -0.01
+                    ? 'text-[#A8385E] dark:text-[#FF9EBF]'
+                    : 'text-[#141923] dark:text-white'
+                }`}
+              >
+                {overallPortfolio.netBalance > 0.01 ? '+' : ''}
+                {formatINR(overallPortfolio.netBalance, hideAmounts, decimals, curSymbol)}
+              </p>
+            </div>
+          </div>
+
+          {overallPortfolio.scoped.length === 0 ? (
+            <p className="text-xs text-[#647084] dark:text-[#9AA5B8] py-2">
+              No workspaces in this filter yet.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+              {overallPortfolio.scoped.map(({ group: g, selfNet }) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => {
+                    playPopTick(settings.soundEffects);
+                    setActiveGroupId(g.id);
+                    setCatFilter('All');
+                    setMemberFilter('All');
+                  }}
+                  className={`px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-left text-xs border transition tactile-press ${
+                    activeGroup?.id === g.id
+                      ? 'accent-soft-pill border-[var(--accent-primary)]/40'
+                      : 'bg-[#F5F7FC] dark:bg-[#1F2636] border-transparent text-[#141923] dark:text-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-base shrink-0">{g.avatarEmoji}</span>
+                    <div className="min-w-0">
+                      <span className="font-semibold block truncate">{g.name}</span>
+                      <span className="text-[10px] opacity-70 capitalize">
+                        {g.groupType === 'person' ? '1-on-1' : g.groupType}
+                      </span>
+                    </div>
+                  </div>
+                  <span
+                    className={`font-num text-[11px] font-bold whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full ${
+                      selfNet > 0.01
+                        ? 'bg-[#E6F4EE] text-[#256750] dark:bg-[#1E332B] dark:text-[#84D1B5]'
+                        : selfNet < -0.01
+                        ? 'bg-[#FFEAF1] text-[#A8385E] dark:bg-[#3B222C] dark:text-[#FF9EBF]'
+                        : 'bg-black/5 dark:bg-white/10 text-[#647084] dark:text-[#9AA5B8]'
+                    }`}
+                  >
+                    {selfNet > 0.01
+                      ? `Receive ${formatINR(selfNet, hideAmounts, decimals, curSymbol)}`
+                      : selfNet < -0.01
+                      ? `Pay ${formatINR(Math.abs(selfNet), hideAmounts, decimals, curSymbol)}`
+                      : 'Settled'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Action Buttons Row (never clipped on mobile!) */}
+      <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={() => openNewGroupModal('trip')}
-          className="px-3.5 py-2 rounded-2xl bg-[#9B89D9] hover:bg-[#8975cf] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs"
+          className="py-2.5 px-3 rounded-2xl accent-btn text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs tactile-press"
         >
-          <UserPlus className="w-3.5 h-3.5" /> New Trip / Split
+          <UserPlus className="w-3.5 h-3.5 shrink-0" />
+          <span>New Trip / Split</span>
         </button>
 
         <button
           type="button"
-          onClick={() => setJoinOpen(true)}
-          className="px-3.5 py-2 rounded-2xl bg-white dark:bg-[#161B26] text-[#6248B5] dark:text-[#C5B6FF] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 border border-black/5 dark:border-white/10"
+          onClick={() => {
+            playModalOpenChime(settings.soundEffects);
+            setJoinOpen(true);
+          }}
+          className="py-2.5 px-3 rounded-2xl bg-white dark:bg-[#161B26] text-[#141923] dark:text-white text-xs font-semibold flex items-center justify-center gap-1.5 border border-black/10 dark:border-white/10 tactile-press"
         >
-          <Link2 className="w-3.5 h-3.5" /> Join by Code
+          <Link2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+          <span>Join by Code</span>
         </button>
       </div>
+
+      {/* Group / Trip Switcher Pills */}
+      {groups.length > 0 && (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {groups.map((g) => {
+            const isActive = activeGroup?.id === g.id;
+            const style = PASTEL_STYLES[g.color] ?? PASTEL_STYLES.lavender;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => {
+                  playPopTick(settings.soundEffects);
+                  setActiveGroupId(g.id);
+                  setCatFilter('All');
+                  setMemberFilter('All');
+                }}
+                className={`px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-2 whitespace-nowrap tactile-press shrink-0 ${
+                  isActive
+                    ? `${style.bg} ${style.darkBg} ${style.text} ${style.darkText} ring-2 ring-[var(--accent-primary)]`
+                    : 'bg-white dark:bg-[#161B26] text-[#647084] dark:text-[#9AA5B8] border border-black/5 dark:border-white/5'
+                }`}
+              >
+                <span className="text-base">{g.avatarEmoji}</span>
+                <span>{g.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Empty State */}
       {!activeGroup && (
@@ -570,7 +749,7 @@ export function SplitsSection({
             <button
               type="button"
               onClick={() => openNewGroupModal('trip')}
-              className="px-4 py-2.5 rounded-2xl bg-[#9B89D9] text-white text-xs font-semibold flex items-center gap-1.5"
+              className="px-4 py-2.5 rounded-2xl accent-btn text-xs font-semibold flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" /> Start a Trip / Group
             </button>
@@ -596,21 +775,21 @@ export function SplitsSection({
         <>
           {/* Hero Card + Sub-Tab Navigation */}
           <div className="rounded-3xl pastel-split-hero p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-2.5">
+              <div className="flex items-center gap-3 min-w-0">
                 <div
-                  className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl ${
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center text-2xl shrink-0 ${
                     PASTEL_STYLES[activeGroup.color]?.bg ?? 'bg-[#EFEAFF]'
                   } ${PASTEL_STYLES[activeGroup.color]?.darkBg ?? 'dark:bg-[#2B2542]'}`}
                 >
                   {activeGroup.avatarEmoji}
                 </div>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="type-hero text-2xl font-bold text-[#141923] dark:text-white">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h2 className="type-hero text-xl sm:text-2xl font-bold text-[#141923] dark:text-white truncate">
                       {activeGroup.name}
                     </h2>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/85 dark:bg-[#1F2636] text-[#647084] capitalize">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/85 dark:bg-[#1F2636] text-[#647084] capitalize shrink-0">
                       {activeGroup.groupType === 'person'
                         ? '1-on-1 Tab'
                         : activeGroup.groupType === 'trip'
@@ -618,12 +797,12 @@ export function SplitsSection({
                         : `${activeGroup.members.length} members`}
                     </span>
                     {activeGroup.shareCode && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF]">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] shrink-0">
                         Code: {activeGroup.shareCode}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
+                  <p className="text-xs text-[#647084] dark:text-[#9AA5B8] mt-0.5">
                     Total shared: {formatINR(summary.totalGroupSpend, hideAmounts, decimals, curSymbol)}
                     {activeGroup.budgetLimit
                       ? ` / Budget ${formatINR(activeGroup.budgetLimit, hideAmounts, decimals, curSymbol)}`
@@ -632,7 +811,7 @@ export function SplitsSection({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={handleCopyInviteLink}
@@ -699,8 +878,11 @@ export function SplitsSection({
                 </button>
                 <button
                   type="button"
-                  onClick={openAddExpense}
-                  className="px-3.5 py-2 rounded-2xl bg-[#9B89D9] hover:bg-[#8975cf] text-white text-xs font-semibold flex items-center gap-1"
+                  onClick={() => {
+                    playModalOpenChime(settings.soundEffects);
+                    openAddExpense();
+                  }}
+                  className="px-3.5 py-2 rounded-2xl accent-btn text-xs font-semibold flex items-center gap-1 tactile-press"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add Bill
                 </button>
@@ -720,10 +902,13 @@ export function SplitsSection({
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => setSubTab(t.id as SplitSubTab)}
-                    className={`py-2 rounded-xl font-label text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
+                    onClick={() => {
+                      playPopTick(settings.soundEffects);
+                      setSubTab(t.id as SplitSubTab);
+                    }}
+                    className={`py-2 rounded-xl font-label text-xs font-semibold flex items-center justify-center gap-1.5 tactile-press ${
                       active
-                        ? 'bg-[#9B89D9] text-white shadow-xs'
+                        ? 'accent-btn shadow-xs'
                         : 'text-[#647084] dark:text-[#9AA5B8]'
                     }`}
                   >
@@ -1096,7 +1281,7 @@ export function SplitsSection({
 
       {/* Modal: Join Shared Group by Code */}
       {joinOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4">
+        <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
           <div className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-6 shadow-2xl animate-sheet-up">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display text-base font-bold">Join Live Shared Group</h3>
@@ -1123,7 +1308,7 @@ export function SplitsSection({
               )}
               <button
                 type="submit"
-                className="w-full py-3 rounded-2xl bg-[#9B89D9] text-white text-sm font-semibold flex items-center justify-center gap-1.5"
+                className="w-full py-3 rounded-2xl accent-btn text-sm font-semibold flex items-center justify-center gap-1.5"
               >
                 <Copy className="w-4 h-4" /> Join Group Live
               </button>
@@ -1134,16 +1319,16 @@ export function SplitsSection({
 
       {/* Modal: New / Edit Trip, Person, or Group */}
       {groupModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4">
-          <div className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-6 shadow-2xl animate-sheet-up">
-            <div className="flex items-center justify-between mb-4">
+        <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
+          <div className="w-full sm:max-w-md max-h-[85dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-5 sm:p-6 shadow-2xl animate-sheet-up">
+            <div className="sticky top-0 z-10 bg-white dark:bg-[#161B26] pb-3 mb-3 border-b border-black/5 dark:border-white/5 flex items-center justify-between">
               <h3 className="font-display text-base font-bold text-[#171C26] dark:text-white">
                 {editingGroupId ? 'Edit Trip / Split Group' : 'New Trip, Person or Group'}
               </h3>
               <button
                 type="button"
                 onClick={() => setGroupModalOpen(false)}
-                className="p-2 rounded-full text-[#647084]"
+                className="p-2 rounded-full text-[#647084] hover:bg-black/5 dark:hover:bg-white/10"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1261,16 +1446,16 @@ export function SplitsSection({
 
       {/* Modal: Add / Edit Split Expense */}
       {expModalOpen && activeGroup && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4">
-          <div className="w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-5 sm:p-6 shadow-2xl animate-sheet-up">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-display text-base font-bold text-[#171C26] dark:text-white">
+        <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
+          <div className="w-full sm:max-w-lg max-h-[85dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-5 sm:p-6 shadow-2xl animate-sheet-up">
+            <div className="sticky top-0 z-10 bg-white dark:bg-[#161B26] pb-3 mb-3 border-b border-black/5 dark:border-white/5 flex items-center justify-between">
+              <h3 className="font-display text-base font-bold text-[#171C26] dark:text-white truncate pr-2">
                 {editingExpId ? 'Edit Bill in' : 'Add Bill in'} {activeGroup.avatarEmoji} {activeGroup.name}
               </h3>
               <button
                 type="button"
                 onClick={() => setExpModalOpen(false)}
-                className="p-2 rounded-full text-[#647084]"
+                className="p-2 rounded-full text-[#647084] hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1335,10 +1520,13 @@ export function SplitsSection({
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() => setPaidById(m.id)}
-                      className={`px-3 py-1.5 rounded-2xl text-xs font-semibold transition ${
+                      onClick={() => {
+                        playPopTick(settings.soundEffects);
+                        setPaidById(m.id);
+                      }}
+                      className={`px-3 py-1.5 rounded-2xl text-xs font-semibold tactile-press ${
                         paidById === m.id
-                          ? 'bg-[#5EA38C] text-white'
+                          ? 'accent-btn'
                           : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#647084]'
                       }`}
                     >
@@ -1375,17 +1563,20 @@ export function SplitsSection({
                       <button
                         key={m.id}
                         type="button"
-                        onClick={() => toggleIncludedMember(m.id)}
-                        className={`px-3 py-1.5 rounded-2xl text-xs font-semibold flex items-center gap-1.5 border transition ${
+                        onClick={() => {
+                          playPopTick(settings.soundEffects);
+                          toggleIncludedMember(m.id);
+                        }}
+                        className={`px-3 py-1.5 rounded-2xl text-xs font-semibold flex items-center gap-1.5 border tactile-press ${
                           checked
-                            ? 'bg-[#E6F4EE] dark:bg-[#1E332B] text-[#2D755C] dark:text-[#84D1B5] border-[#5EA38C]/50'
+                            ? 'accent-soft-pill border-[var(--accent-primary)]/50'
                             : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#9AA5B8] border-transparent line-through opacity-65'
                         }`}
                       >
                         <span
                           className={`w-4 h-4 rounded-md flex items-center justify-center text-[10px] ${
                             checked
-                              ? 'bg-[#5EA38C] text-white'
+                              ? 'accent-btn'
                               : 'border border-[#9AA5B8]/50 text-transparent'
                           }`}
                         >
@@ -1416,12 +1607,13 @@ export function SplitsSection({
                       key={opt.id}
                       type="button"
                       onClick={() => {
+                        playPopTick(settings.soundEffects);
                         setSplitType(opt.id as SplitType);
                         setSplitValidationErr(null);
                       }}
-                      className={`py-2 px-2 rounded-xl text-[11px] font-semibold ${
+                      className={`py-2 px-2 rounded-xl text-[11px] font-semibold tactile-press ${
                         splitType === opt.id
-                          ? 'bg-[#EFEAFF] text-[#6248B5] dark:bg-[#2B2542] dark:text-[#C5B6FF]'
+                          ? 'accent-soft-pill ring-1 ring-[var(--accent-primary)]/40'
                           : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#647084]'
                       }`}
                     >
@@ -1468,7 +1660,7 @@ export function SplitsSection({
 
               <button
                 type="submit"
-                className="w-full py-3.5 rounded-2xl bg-[#9B89D9] hover:bg-[#8975cf] text-white text-sm font-semibold"
+                className="w-full py-3.5 rounded-2xl accent-btn text-sm font-semibold shadow-sm"
               >
                 {editingExpId ? 'Update Bill' : 'Save Bill'}
               </button>

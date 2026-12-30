@@ -87,17 +87,37 @@ h3 {
 }
 
 .pastel-hero-light {
-  background: linear-gradient(135deg, #ffffff 0%, #f1faf6 50%, #eff5ff 100%);
+  background: linear-gradient(
+    135deg,
+    #ffffff 0%,
+    color-mix(in srgb, var(--accent-soft) 72%, #ffffff) 55%,
+    color-mix(in srgb, var(--accent-primary) 12%, #eff5ff) 100%
+  );
 }
 .dark .pastel-hero-light {
-  background: linear-gradient(135deg, #161b26 0%, #152521 52%, #172135 100%);
+  background: linear-gradient(
+    135deg,
+    #161b26 0%,
+    color-mix(in srgb, var(--accent-soft) 65%, #161b26) 55%,
+    #172135 100%
+  );
 }
 
 .pastel-split-hero {
-  background: linear-gradient(135deg, #ffffff 0%, #f6f1ff 52%, #fff3f7 100%);
+  background: linear-gradient(
+    135deg,
+    #ffffff 0%,
+    color-mix(in srgb, var(--accent-soft) 68%, #ffffff) 52%,
+    color-mix(in srgb, var(--accent-primary) 10%, #fff4f8) 100%
+  );
 }
 .dark .pastel-split-hero {
-  background: linear-gradient(135deg, #161b26 0%, #211c34 55%, #291c28 100%);
+  background: linear-gradient(
+    135deg,
+    #161b26 0%,
+    color-mix(in srgb, var(--accent-soft) 65%, #1a182b) 55%,
+    #251b2c 100%
+  );
 }
 
 .accent-btn {
@@ -131,11 +151,9 @@ h3 {
 @keyframes cardIn {
   from {
     opacity: 0;
-    transform: translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 

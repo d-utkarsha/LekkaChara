@@ -242,7 +242,15 @@ export function useExpenseStore() {
 
   const runCloudOp = useCallback(
     async (op: Omit<PendingOp, 'id'>, activeUser: User | null) => {
-      if (!supabase || !activeUser) return;
+      if (!supabase || !activeUser) {
+        if (supabase) {
+          const q = loadQueue();
+          q.push({ ...op, id: crypto.randomUUID() });
+          saveQueue(q);
+          setSyncMessage('Saved locally — sign in to sync');
+        }
+        return;
+      }
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         const q = loadQueue();
         q.push({ ...op, id: crypto.randomUUID() });
@@ -266,7 +274,8 @@ export function useExpenseStore() {
           if (error) throw error;
         }
         setSyncMessage('Cloud synced');
-      } catch {
+      } catch (err) {
+        console.warn('Cloud sync deferred to retry queue:', op.table, op.action, err);
         const q = loadQueue();
         q.push({ ...op, id: crypto.randomUUID() });
         saveQueue(q);
@@ -285,14 +294,21 @@ export function useExpenseStore() {
     const remaining: PendingOp[] = [];
     for (const op of queue) {
       try {
-        if (op.action === 'insert' && op.payload) {
-          const { error } = await supabase.from(op.table).insert(op.payload);
+        const stampedPayload = op.payload
+          ? op.table === 'profiles'
+            ? { ...op.payload, id: activeUser.id }
+            : op.action === 'update'
+            ? op.payload
+            : { ...op.payload, user_id: activeUser.id }
+          : undefined;
+        if (op.action === 'insert' && stampedPayload) {
+          const { error } = await supabase.from(op.table).insert(stampedPayload);
           if (error) throw error;
-        } else if (op.action === 'upsert' && op.payload) {
-          const { error } = await supabase.from(op.table).upsert(op.payload);
+        } else if (op.action === 'upsert' && stampedPayload) {
+          const { error } = await supabase.from(op.table).upsert(stampedPayload);
           if (error) throw error;
-        } else if (op.action === 'update' && op.payload && op.matchId) {
-          const { error } = await supabase.from(op.table).update(op.payload).eq('id', op.matchId);
+        } else if (op.action === 'update' && stampedPayload && op.matchId) {
+          const { error } = await supabase.from(op.table).update(stampedPayload).eq('id', op.matchId);
           if (error) throw error;
         } else if (op.action === 'delete' && op.matchId) {
           const { error } = await supabase.from(op.table).delete().eq('id', op.matchId);
@@ -464,7 +480,10 @@ export function useExpenseStore() {
           budgetsRecord[b.year_month] = {
             yearMonth: b.year_month,
             budgetAmount: amt,
-            targetDaily: syncDailyFromBudget(amt, year, monthIndex0),
+            targetDaily:
+              b.target_daily != null
+                ? Number(b.target_daily)
+                : syncDailyFromBudget(amt, year, monthIndex0),
             includeExtra: Boolean(b.include_extra),
           };
         }
@@ -582,20 +601,43 @@ export function useExpenseStore() {
     [flushPendingQueue]
   );
 
-  // Realtime listener for shared split groups & expenses
+  // Realtime listener for all cloud tables + foreground sync
   useEffect(() => {
     if (!supabase || !user) return;
     const channel = supabase
-      .channel('lekkachara_shared_splits')
+      .channel('lekkachara_full_sync')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'split_expenses' }, () => {
         void fetchCloudData(user);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'split_groups' }, () => {
         void fetchCloudData(user);
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, () => {
+        void fetchCloudData(user);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'monthly_budgets' }, () => {
+        void fetchCloudData(user);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => {
+        void fetchCloudData(user);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'recurring_expenses' }, () => {
+        void fetchCloudData(user);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
+        void fetchCloudData(user);
+      })
       .subscribe();
 
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        void fetchCloudData(user);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
     return () => {
+      document.removeEventListener('visibilitychange', onVisible);
       void supabase?.removeChannel(channel);
     };
   }, [user, fetchCloudData]);
@@ -916,6 +958,7 @@ export function useExpenseStore() {
             user_id: user.id,
             year_month: normalized.yearMonth,
             budget_amount: normalized.budgetAmount,
+            target_daily: normalized.targetDaily ?? null,
             include_extra: normalized.includeExtra,
             updated_at: new Date().toISOString(),
           },
@@ -1542,6 +1585,7 @@ export function useExpenseStore() {
         ...prev,
         splitExpenses: prev.splitExpenses.filter((e) => e.id !== id),
       }));
+      playDeleteTone(snapshotRef.current.settings.soundEffects);
       await runCloudOp({ table: 'split_expenses', action: 'delete', matchId: id }, user);
 
       if (deleted) {
@@ -1591,7 +1635,7 @@ export function useExpenseStore() {
       }));
 
       if (supabase && user) {
-        await supabase.from('profiles').upsert({
+        const profilePayload = {
           id: user.id,
           display_name: nextSettings.displayName,
           monthly_budget: nextSettings.defaultMonthlyBudget,
@@ -1600,10 +1644,28 @@ export function useExpenseStore() {
           pin_hash: nextSettings.pinHash,
           preferences: nextSettings,
           updated_at: new Date().toISOString(),
+        };
+        await runCloudOp({ table: 'profiles', action: 'upsert', payload: profilePayload }, user);
+      } else {
+        const q = loadQueue();
+        q.push({
+          id: crypto.randomUUID(),
+          table: 'profiles',
+          action: 'upsert',
+          payload: {
+            display_name: nextSettings.displayName,
+            monthly_budget: nextSettings.defaultMonthlyBudget,
+            include_extra_in_budget: nextSettings.includeExtraInBudget,
+            theme_preference: nextSettings.themePreference,
+            pin_hash: nextSettings.pinHash,
+            preferences: nextSettings,
+            updated_at: new Date().toISOString(),
+          },
         });
+        saveQueue(q);
       }
     },
-    [user]
+    [user, runCloudOp]
   );
 
   const exportFullBackupJson = useCallback(() => {
