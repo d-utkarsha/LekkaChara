@@ -216,7 +216,7 @@ export function WidgetView({
 
             <div className="rounded-2xl bg-[#FFEFE6]/90 dark:bg-[#2F211B]/90 p-3 flex flex-col justify-between min-w-0">
               <span className="type-eyebrow text-[9.5px] text-[#A84D24] dark:text-[#FFB08A] whitespace-nowrap truncate">
-                Spent Today
+                Today
               </span>
               <p className="font-num text-[clamp(0.95rem,3.6vw,1.2rem)] font-bold tabular-nums whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
                 {formatINR(stats.todaySpent, hide, dec, sym)}

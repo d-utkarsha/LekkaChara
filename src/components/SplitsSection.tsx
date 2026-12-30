@@ -591,7 +591,7 @@ export function SplitsSection({
           <div className="grid grid-cols-3 gap-2.5">
             <div className="rounded-2xl bg-[#E6F4EE]/90 dark:bg-[#1E332B]/85 p-3 flex flex-col justify-between min-w-0">
               <span className="type-eyebrow text-[9.5px] sm:text-[10px] text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
-                To Receive
+                Receive
               </span>
               <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#256750] dark:text-[#84D1B5] mt-2">
                 {formatINR(overallPortfolio.toReceive, hideAmounts, decimals, curSymbol)}
@@ -609,7 +609,7 @@ export function SplitsSection({
 
             <div className="rounded-2xl bg-[#E8F2FF]/90 dark:bg-[#1E2E45]/85 p-3 flex flex-col justify-between min-w-0">
               <span className="type-eyebrow text-[9.5px] sm:text-[10px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
-                Net Balance
+                Net
               </span>
               <p
                 className={`font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap mt-2 ${
