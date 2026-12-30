@@ -1,17 +1,38 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowRight,
+  BarChart3,
   Camera,
   Check,
   CheckCircle2,
+  Copy,
   Edit3,
+  FileSpreadsheet,
+  FileText,
+  Link2,
+  ListChecks,
   Plus,
   Share2,
+  Table2,
   Trash2,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { AVATAR_EMOJIS, PASTEL_STYLES } from '../lib/constants';
 import {
   buildWhatsAppSplitSummary,
@@ -19,8 +40,12 @@ import {
   formatINR,
   toISODate,
 } from '../lib/finance';
+import { exportSplitGroupToExcel } from '../lib/parsers';
+import { exportSplitReportPdf } from '../lib/pdfExport';
 import type {
+  AppSettings,
   Category,
+  GroupKind,
   PastelColorKey,
   SplitExpense,
   SplitGroup,
@@ -32,10 +57,13 @@ interface SplitsSectionProps {
   groups: SplitGroup[];
   splitExpenses: SplitExpense[];
   categories: Category[];
-  hideAmounts: boolean;
+  settings: AppSettings;
+  isSignedIn: boolean;
   onAddGroup: (g: Omit<SplitGroup, 'id' | 'createdAt'>) => Promise<SplitGroup>;
   onUpdateGroup: (id: string, patch: Partial<SplitGroup>) => Promise<void>;
   onDeleteGroup: (id: string) => Promise<void>;
+  onEnsureShareCode: (groupId: string) => Promise<string>;
+  onJoinByCode: (code: string) => Promise<{ ok: boolean; message: string; groupId?: string }>;
   onAddSplitExpense: (
     exp: Omit<SplitExpense, 'id' | 'createdAt' | 'syncedPersonalExpenseId'>
   ) => Promise<SplitExpense>;
@@ -44,31 +72,45 @@ interface SplitsSectionProps {
   uploadReceipt: (file: File) => Promise<{ receiptPath: string | null; receiptDataUrl: string }>;
 }
 
+type SplitSubTab = 'ledger' | 'analysis' | 'overview';
+
 export function SplitsSection({
   groups,
   splitExpenses,
   categories,
-  hideAmounts,
+  settings,
+  isSignedIn,
   onAddGroup,
   onUpdateGroup,
   onDeleteGroup,
+  onEnsureShareCode,
+  onJoinByCode,
   onAddSplitExpense,
   onUpdateSplitExpense,
   onDeleteSplitExpense,
   uploadReceipt,
 }: SplitsSectionProps) {
   const [activeGroupId, setActiveGroupId] = useState<string>(groups[0]?.id ?? '');
+  const [subTab, setSubTab] = useState<SplitSubTab>('ledger');
   const [catFilter, setCatFilter] = useState<string>('All');
+  const [memberFilter, setMemberFilter] = useState<string>('All');
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
 
-  // Create / Edit Person or Group Modal
+  // Join by Invite Code Modal
+  const [joinOpen, setJoinOpen] = useState(false);
+  const [joinCode, setJoinCode] = useState('');
+  const [joinMsg, setJoinMsg] = useState<string | null>(null);
+
+  // Create / Edit Person, Trip or Group Modal
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
-  const [isDirectPerson, setIsDirectPerson] = useState(true);
+  const [groupType, setGroupType] = useState<GroupKind>('trip');
   const [groupName, setGroupName] = useState('');
-  const [groupEmoji, setGroupEmoji] = useState('🦊');
+  const [groupEmoji, setGroupEmoji] = useState('✈️');
   const [groupColor, setGroupColor] = useState<PastelColorKey>('lavender');
   const [otherMembersText, setOtherMembersText] = useState('');
+  const [budgetLimitInput, setBudgetLimitInput] = useState('');
 
   // Create / Edit Split Expense Modal
   const [expModalOpen, setExpModalOpen] = useState(false);
@@ -78,11 +120,14 @@ export function SplitsSection({
   const [expCategory, setExpCategory] = useState(categories[0]?.name ?? 'Food');
   const [expDate, setExpDate] = useState(() => toISODate(new Date()));
   const [paidById, setPaidById] = useState('me');
-  const [splitType, setSplitType] = useState<SplitType>('full_other');
+  const [splitType, setSplitType] = useState<SplitType>('equal');
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
   const [splitValidationErr, setSplitValidationErr] = useState<string | null>(null);
   const [receiptPath, setReceiptPath] = useState<string | null>(null);
   const [receiptDataUrl, setReceiptDataUrl] = useState<string | null>(null);
+
+  const decimals = settings.showDecimals ? 2 : 0;
+  const hideAmounts = settings.hideAmounts;
 
   const activeGroup = useMemo(
     () => groups.find((g) => g.id === activeGroupId) ?? groups[0] ?? null,
@@ -105,36 +150,100 @@ export function SplitsSection({
   );
 
   const filteredExpenses = useMemo(() => {
-    if (catFilter === 'All') return groupExpenses;
-    return groupExpenses.filter((e) => e.categoryName === catFilter);
-  }, [groupExpenses, catFilter]);
+    return groupExpenses.filter((e) => {
+      if (catFilter !== 'All' && e.categoryName !== catFilter) return false;
+      if (memberFilter !== 'All' && e.paidByMemberId !== memberFilter) return false;
+      return true;
+    });
+  }, [groupExpenses, catFilter, memberFilter]);
 
   const selfMember = activeGroup?.members.find((m) => m.isSelf) ?? activeGroup?.members[0];
 
-  const openNewGroupModal = (direct = true) => {
+  // Analytics datasets for active group/trip
+  const splitAnalytics = useMemo(() => {
+    if (!activeGroup) return null;
+    const nonSettlement = groupExpenses.filter((e) => !e.isSettlement);
+
+    // Paid vs Fair Share per member
+    const memberChart = activeGroup.members.map((m) => {
+      const paid = nonSettlement
+        .filter((e) => e.paidByMemberId === m.id)
+        .reduce((s, e) => s + e.amount, 0);
+      const share = nonSettlement.reduce((s, e) => s + (e.splits[m.id] || 0), 0);
+      return {
+        name: m.name,
+        paid: Math.round(paid * 100) / 100,
+        share: Math.round(share * 100) / 100,
+      };
+    });
+
+    // Category pie data
+    const total = nonSettlement.reduce((s, e) => s + e.amount, 0) || 1;
+    const catPie = (summary?.categoryTotals ?? []).map((c) => {
+      const cat = categories.find((x) => x.name === c.category);
+      const style = PASTEL_STYLES[cat?.color ?? 'slate'] ?? PASTEL_STYLES.slate;
+      return {
+        name: c.category,
+        icon: cat?.icon ?? '💳',
+        value: Math.round(c.total * 100) / 100,
+        pct: Math.round((c.total / total) * 100),
+        color: style.hex,
+      };
+    });
+
+    // Daily trend inside trip/group
+    const dayMap = new Map<string, number>();
+    for (const e of nonSettlement) {
+      dayMap.set(e.expenseDate, (dayMap.get(e.expenseDate) || 0) + e.amount);
+    }
+    const dailyTrend = Array.from(dayMap.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([date, amount]) => ({
+        date: date.slice(5),
+        amount: Math.round(amount * 100) / 100,
+      }));
+
+    const topPayer = memberChart.slice().sort((a, b) => b.paid - a.paid)[0];
+    const avgPerBill = nonSettlement.length > 0 ? total / nonSettlement.length : 0;
+
+    return {
+      memberChart,
+      catPie,
+      dailyTrend,
+      topPayer,
+      billCount: nonSettlement.length,
+      avgPerBill,
+    };
+  }, [activeGroup, groupExpenses, summary, categories]);
+
+  const openNewGroupModal = (kind: GroupKind = 'trip') => {
     setEditingGroupId(null);
-    setIsDirectPerson(direct);
+    setGroupType(kind);
     setGroupName('');
-    setGroupEmoji(direct ? '🦊' : '✈️');
-    setGroupColor('lavender');
+    setGroupEmoji(kind === 'person' ? '🧑' : kind === 'trip' ? '✈️' : '🏠');
+    setGroupColor(kind === 'trip' ? 'sky' : 'lavender');
     setOtherMembersText('');
+    setBudgetLimitInput('');
     setGroupModalOpen(true);
   };
 
   const openEditGroupModal = (g: SplitGroup) => {
     setEditingGroupId(g.id);
-    setIsDirectPerson(g.isDirectPerson);
+    setGroupType(g.groupType);
     setGroupName(g.name);
     setGroupEmoji(g.avatarEmoji);
     setGroupColor(g.color);
     const others = g.members.filter((m) => !m.isSelf).map((m) => m.name);
     setOtherMembersText(others.join(', '));
+    setBudgetLimitInput(g.budgetLimit ? String(g.budgetLimit) : '');
     setGroupModalOpen(true);
   };
 
   const handleSaveGroup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!groupName.trim()) return;
+    const isDirect = groupType === 'person';
+    const budgetLimit = budgetLimitInput ? Number(budgetLimitInput) : null;
 
     if (editingGroupId) {
       const existing = groups.find((g) => g.id === editingGroupId);
@@ -145,31 +254,43 @@ export function SplitsSection({
           m.isSelf ? m : { ...m, name: groupName.trim(), emoji: groupEmoji }
         );
       } else {
-        const selfM = existing.members.find((m) => m.isSelf) ?? { id: 'me', name: 'You', isSelf: true, emoji: '🌿' };
+        const selfM = existing.members.find((m) => m.isSelf) ?? {
+          id: 'me',
+          name: 'You',
+          isSelf: true,
+          emoji: '🧑',
+        };
         const names = otherMembersText
           .split(',')
           .map((n) => n.trim())
           .filter(Boolean);
-        const existingByName = new Map(existing.members.filter((m) => !m.isSelf).map((m) => [m.name.toLowerCase(), m]));
+        const existingByName = new Map(
+          existing.members.filter((m) => !m.isSelf).map((m) => [m.name.toLowerCase(), m])
+        );
         const others: SplitMember[] = names.map((n) => {
           const matched = existingByName.get(n.toLowerCase());
           return matched ?? { id: crypto.randomUUID().slice(0, 8), name: n, isSelf: false };
         });
-        nextMembers = [selfM, ...(others.length ? others : [{ id: 'friend', name: 'Friend', isSelf: false }])];
+        nextMembers = [
+          selfM,
+          ...(others.length ? others : [{ id: 'friend', name: 'Friend', isSelf: false }]),
+        ];
       }
 
       await onUpdateGroup(editingGroupId, {
         name: groupName.trim(),
+        groupType,
         avatarEmoji: groupEmoji,
         color: groupColor,
         members: nextMembers,
+        budgetLimit: budgetLimit && budgetLimit > 0 ? budgetLimit : null,
       });
       setGroupModalOpen(false);
       return;
     }
 
-    const members: SplitMember[] = [{ id: 'me', name: 'You', isSelf: true, emoji: '🌿' }];
-    if (isDirectPerson) {
+    const members: SplitMember[] = [{ id: 'me', name: 'You', isSelf: true, emoji: '🧑' }];
+    if (isDirect) {
       members.push({
         id: crypto.randomUUID().slice(0, 8),
         name: groupName.trim(),
@@ -191,12 +312,15 @@ export function SplitsSection({
 
     const created = await onAddGroup({
       name: groupName.trim(),
-      isDirectPerson,
+      isDirectPerson: isDirect,
+      groupType,
       avatarEmoji: groupEmoji,
       color: groupColor,
       members,
+      budgetLimit: budgetLimit && budgetLimit > 0 ? budgetLimit : null,
     });
     setActiveGroupId(created.id);
+    setSubTab('ledger');
     setGroupModalOpen(false);
   };
 
@@ -208,7 +332,6 @@ export function SplitsSection({
     setExpCategory(categories[0]?.name ?? 'Food');
     setExpDate(toISODate(new Date()));
     setPaidById(selfMember?.id ?? activeGroup.members[0].id);
-    // Default to 100% under 1-on-1, Equal under multi-person groups
     setSplitType(activeGroup.isDirectPerson ? 'full_other' : 'equal');
     setCustomValues({});
     setSplitValidationErr(null);
@@ -273,7 +396,7 @@ export function SplitsSection({
         splits[m.id] = Math.round(((total * pct) / 100) * 100) / 100;
       }
       if (Math.abs(pctSum - 100) > 0.5) {
-        return { splits, error: `Percentages currently add up to ${pctSum}% (must equal 100%).` };
+        return { splits, error: `Percentages add up to ${pctSum}% (must equal 100%).` };
       }
       return { splits, error: null };
     }
@@ -364,12 +487,38 @@ export function SplitsSection({
         await navigator.share({ text });
         return;
       } catch {
-        // Fallback to clipboard
+        // Clipboard fallback
       }
     }
     await navigator.clipboard.writeText(text);
     setCopiedSummary(true);
     setTimeout(() => setCopiedSummary(false), 2000);
+  };
+
+  const handleCopyInviteLink = async () => {
+    if (!activeGroup) return;
+    const code = await onEnsureShareCode(activeGroup.id);
+    const link = `${window.location.origin}${window.location.pathname}?join=${code}`;
+    await navigator.clipboard.writeText(
+      `Join "${activeGroup.name}" on LekkaChara!\nInvite Link: ${link}\nInvite Code: ${code}`
+    );
+    setCopiedInvite(true);
+    setTimeout(() => setCopiedInvite(false), 2500);
+  };
+
+  const handleJoinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!joinCode.trim()) return;
+    const res = await onJoinByCode(joinCode.trim());
+    setJoinMsg(res.message);
+    if (res.ok && res.groupId) {
+      setActiveGroupId(res.groupId);
+      setJoinCode('');
+      setTimeout(() => {
+        setJoinOpen(false);
+        setJoinMsg(null);
+      }, 900);
+    }
   };
 
   const handleReceiptUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -387,7 +536,7 @@ export function SplitsSection({
 
   return (
     <div className="space-y-4">
-      {/* Top People & Groups Strip */}
+      {/* Top Trips / People / Groups Strip + Join Button */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {groups.map((g) => {
           const isActive = activeGroup?.id === g.id;
@@ -399,6 +548,7 @@ export function SplitsSection({
               onClick={() => {
                 setActiveGroupId(g.id);
                 setCatFilter('All');
+                setMemberFilter('All');
               }}
               className={`px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-2 whitespace-nowrap transition ${
                 isActive
@@ -414,39 +564,54 @@ export function SplitsSection({
 
         <button
           type="button"
-          onClick={() => openNewGroupModal(true)}
+          onClick={() => openNewGroupModal('trip')}
           className="px-3.5 py-2 rounded-2xl bg-[#9B89D9] hover:bg-[#8975cf] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs"
         >
-          <UserPlus className="w-3.5 h-3.5" /> New Person / Group
+          <UserPlus className="w-3.5 h-3.5" /> New Trip / Split
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setJoinOpen(true)}
+          className="px-3.5 py-2 rounded-2xl bg-white dark:bg-[#161B26] text-[#6248B5] dark:text-[#C5B6FF] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 border border-black/5 dark:border-white/10"
+        >
+          <Link2 className="w-3.5 h-3.5" /> Join by Code
         </button>
       </div>
 
-      {/* Empty State when no split groups exist yet */}
+      {/* Empty State */}
       {!activeGroup && (
         <div className="rounded-3xl pastel-split-hero p-8 text-center border border-black/5 dark:border-white/8">
           <div className="w-14 h-14 rounded-3xl bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF] flex items-center justify-center mx-auto mb-3">
             <Users className="w-7 h-7" />
           </div>
           <h3 className="font-display text-lg font-bold text-[#171C26] dark:text-white">
-            Separate Split & Shared Ledger
+            Trips, Roommates & Shared Splits
           </h3>
-          <p className="text-xs text-[#647084] dark:text-[#9AA5B8] max-w-sm mx-auto mt-1.5 mb-5">
-            Track shared bills with a friend (1-on-1) or group—kept completely separate from your personal expenses.
+          <p className="text-xs text-[#647084] dark:text-[#9AA5B8] max-w-md mx-auto mt-1.5 mb-5">
+            A dedicated workspace with its own Ledger, Analysis graphs, Expenses Overview, and Live Invite Links—kept completely separate from your personal expenses.
           </p>
           <div className="flex flex-wrap justify-center gap-2.5">
             <button
               type="button"
-              onClick={() => openNewGroupModal(true)}
+              onClick={() => openNewGroupModal('trip')}
               className="px-4 py-2.5 rounded-2xl bg-[#9B89D9] text-white text-xs font-semibold flex items-center gap-1.5"
             >
-              <UserPlus className="w-4 h-4" /> Add 1-on-1 Person
+              <Plus className="w-4 h-4" /> Start a Trip / Group
             </button>
             <button
               type="button"
-              onClick={() => openNewGroupModal(false)}
+              onClick={() => openNewGroupModal('person')}
               className="px-4 py-2.5 rounded-2xl bg-white dark:bg-[#161B26] text-[#171C26] dark:text-white text-xs font-semibold border border-black/10 dark:border-white/10"
             >
-              Create Multi-Person Group
+              Start 1-on-1 Tab
+            </button>
+            <button
+              type="button"
+              onClick={() => setJoinOpen(true)}
+              className="px-4 py-2.5 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold"
+            >
+              Join Friend’s Link
             </button>
           </div>
         </div>
@@ -454,8 +619,8 @@ export function SplitsSection({
 
       {activeGroup && summary && (
         <>
-          {/* Hero Balance Card */}
-          <div className="rounded-3xl pastel-split-hero p-5 shadow-xs border border-black/5 dark:border-white/8">
+          {/* Hero Card + Sub-Tab Navigation */}
+          <div className="rounded-3xl pastel-split-hero p-5 shadow-xs border border-black/5 dark:border-white/8 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div
@@ -466,16 +631,28 @@ export function SplitsSection({
                   {activeGroup.avatarEmoji}
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-display text-xl font-bold text-[#171C26] dark:text-white">
                       {activeGroup.name}
                     </h2>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/80 dark:bg-[#1F2636] text-[#647084]">
-                      {activeGroup.isDirectPerson ? '1-on-1 Tab' : `${activeGroup.members.length} members`}
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/85 dark:bg-[#1F2636] text-[#647084] capitalize">
+                      {activeGroup.groupType === 'person'
+                        ? '1-on-1 Tab'
+                        : activeGroup.groupType === 'trip'
+                        ? 'Trip'
+                        : `${activeGroup.members.length} members`}
                     </span>
+                    {activeGroup.shareCode && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF]">
+                        Code: {activeGroup.shareCode}
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
-                    Total shared: {formatINR(summary.totalGroupSpend, hideAmounts)}
+                    Total shared: {formatINR(summary.totalGroupSpend, hideAmounts, decimals)}
+                    {activeGroup.budgetLimit
+                      ? ` / Budget ${formatINR(activeGroup.budgetLimit, hideAmounts, decimals)}`
+                      : ''}
                   </p>
                 </div>
               </div>
@@ -483,9 +660,18 @@ export function SplitsSection({
               <div className="flex items-center gap-1">
                 <button
                   type="button"
+                  onClick={handleCopyInviteLink}
+                  className="px-2.5 py-1.5 rounded-xl bg-white/90 dark:bg-[#1F2636] text-[11px] font-semibold text-[#2E64AD] dark:text-[#8FC0FF] flex items-center gap-1 shadow-xs"
+                  title={isSignedIn ? 'Copy live invite link' : 'Sign in to share live'}
+                >
+                  {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                  <span className="hidden sm:inline">{copiedInvite ? 'Link Copied' : 'Invite'}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => openEditGroupModal(activeGroup)}
                   className="p-2 rounded-xl text-[#647084] hover:bg-black/5 dark:hover:bg-white/10"
-                  title="Edit person or group"
+                  title="Edit trip or group"
                 >
                   <Edit3 className="w-4 h-4" />
                 </button>
@@ -493,14 +679,15 @@ export function SplitsSection({
                   type="button"
                   onClick={() => onDeleteGroup(activeGroup.id)}
                   className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                  title="Delete person or group"
+                  title="Delete trip or group"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            <div className="mt-4 p-3.5 rounded-2xl bg-white/80 dark:bg-[#1F2636] flex flex-wrap items-center justify-between gap-3">
+            {/* Net Position & Actions */}
+            <div className="p-3.5 rounded-2xl bg-white/85 dark:bg-[#1F2636] flex flex-wrap items-center justify-between gap-3">
               <div>
                 <span className="text-[11px] font-semibold text-[#647084] dark:text-[#9AA5B8]">
                   Your Net Position
@@ -515,10 +702,10 @@ export function SplitsSection({
                   }`}
                 >
                   {summary.selfNet > 0.01
-                    ? `Owed to you: ${formatINR(summary.selfNet, hideAmounts)}`
+                    ? `Owed to you: ${formatINR(summary.selfNet, hideAmounts, decimals)}`
                     : summary.selfNet < -0.01
-                    ? `You owe: ${formatINR(Math.abs(summary.selfNet), hideAmounts)}`
-                    : 'All settled up ✨'}
+                    ? `You owe: ${formatINR(Math.abs(summary.selfNet), hideAmounts, decimals)}`
+                    : 'All settled up'}
                 </p>
               </div>
 
@@ -528,177 +715,455 @@ export function SplitsSection({
                   onClick={handleShareSummary}
                   className="px-3 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#161B26] text-xs font-semibold text-[#171C26] dark:text-white shadow-xs flex items-center gap-1.5"
                 >
-                  {copiedSummary ? <Check className="w-3.5 h-3.5 text-[#5EA38C]" /> : <Share2 className="w-3.5 h-3.5" />}
-                  {copiedSummary ? 'Copied!' : 'WhatsApp Summary'}
+                  {copiedSummary ? (
+                    <Check className="w-3.5 h-3.5 text-[#5EA38C]" />
+                  ) : (
+                    <Share2 className="w-3.5 h-3.5" />
+                  )}
+                  {copiedSummary ? 'Copied!' : 'WhatsApp'}
                 </button>
                 <button
                   type="button"
                   onClick={openAddExpense}
                   className="px-3.5 py-2 rounded-2xl bg-[#9B89D9] hover:bg-[#8975cf] text-white text-xs font-semibold flex items-center gap-1"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Add Split
+                  <Plus className="w-3.5 h-3.5" /> Add Bill
                 </button>
               </div>
             </div>
 
-            {summary.settlements.length > 0 && (
-              <div className="mt-3 space-y-2">
-                {summary.settlements.map((s) => (
-                  <div
-                    key={`${s.fromId}-${s.toId}`}
-                    className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#FFF5DF]/80 dark:bg-[#382F1B]/70 text-xs"
+            {/* Dedicated Section 4 Sub-Tabs: Ledger | Analysis | Overview */}
+            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-white/70 dark:bg-[#1F2636]">
+              {[
+                { id: 'ledger', label: 'Ledger', icon: ListChecks },
+                { id: 'analysis', label: 'Analysis', icon: BarChart3 },
+                { id: 'overview', label: 'Overview', icon: Table2 },
+              ].map((t) => {
+                const Icon = t.icon;
+                const active = subTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSubTab(t.id as SplitSubTab)}
+                    className={`py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
+                      active
+                        ? 'bg-[#9B89D9] text-white shadow-xs'
+                        : 'text-[#647084] dark:text-[#9AA5B8]'
+                    }`}
                   >
-                    <div className="flex items-center gap-1.5 font-semibold text-[#171C26] dark:text-white">
-                      <span>{s.fromName}</span>
-                      <ArrowRight className="w-3.5 h-3.5 text-[#A66E12]" />
-                      <span>{s.toName}</span>
-                      <span className="font-bold tabular-nums text-[#A66E12] dark:text-[#F5CC7A] ml-1">
-                        {formatINR(s.amount, hideAmounts)}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleSettle(s.fromId, s.toId, s.amount, s.fromName, s.toName)}
-                      className="px-2.5 py-1 rounded-xl bg-white dark:bg-[#161B26] text-[#2D755C] dark:text-[#84D1B5] font-semibold flex items-center gap-1 shadow-xs"
-                    >
-                      <CheckCircle2 className="w-3 h-3" /> Settle
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Category Breakdown */}
-          {summary.categoryTotals.length > 0 && (
-            <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 sm:p-5 shadow-xs border border-black/5 dark:border-white/5">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#647084] dark:text-[#9AA5B8]">
-                  Shared Spending by Category
-                </h3>
-                {catFilter !== 'All' && (
-                  <button
-                    type="button"
-                    onClick={() => setCatFilter('All')}
-                    className="text-xs text-[#9B89D9] font-semibold"
-                  >
-                    Show All
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {summary.categoryTotals.map((c) => {
-                  const cat = categories.find((x) => x.name === c.category);
-                  const style = PASTEL_STYLES[cat?.color ?? 'slate'] ?? PASTEL_STYLES.slate;
-                  const active = catFilter === c.category;
-                  return (
-                    <button
-                      key={c.category}
-                      type="button"
-                      onClick={() => setCatFilter(active ? 'All' : c.category)}
-                      className={`text-left p-3 rounded-2xl transition border ${
-                        active
-                          ? `${style.bg} ${style.darkBg} border-current`
-                          : 'bg-[#F5F7FC] dark:bg-[#1F2636] border-transparent'
-                      }`}
+          {/* SUB-TAB 1: LEDGER */}
+          {subTab === 'ledger' && (
+            <div className="space-y-4">
+              {summary.settlements.length > 0 && (
+                <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 shadow-xs border border-black/5 dark:border-white/5 space-y-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#647084] dark:text-[#9AA5B8]">
+                    Pending Settlements
+                  </h3>
+                  {summary.settlements.map((s) => (
+                    <div
+                      key={`${s.fromId}-${s.toId}`}
+                      className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#FFF5DF]/80 dark:bg-[#382F1B]/70 text-xs"
                     >
-                      <div className="flex items-center justify-between text-xs font-semibold text-[#171C26] dark:text-white">
-                        <span>
-                          {cat?.icon ?? '💳'} {c.category}
+                      <div className="flex items-center gap-1.5 font-semibold text-[#171C26] dark:text-white">
+                        <span>{s.fromName}</span>
+                        <ArrowRight className="w-3.5 h-3.5 text-[#A66E12]" />
+                        <span>{s.toName}</span>
+                        <span className="font-bold tabular-nums text-[#A66E12] dark:text-[#F5CC7A] ml-1">
+                          {formatINR(s.amount, hideAmounts, decimals)}
                         </span>
-                        <span className="tabular-nums">{formatINR(c.total, hideAmounts)}</span>
                       </div>
-                      <p className="text-[11px] text-[#647084] dark:text-[#9AA5B8] mt-1">
-                        You paid {formatINR(c.selfPaid, hideAmounts)} • Others paid{' '}
-                        {formatINR(c.othersPaid, hideAmounts)}
-                      </p>
-                    </button>
-                  );
-                })}
+                      <button
+                        type="button"
+                        onClick={() => handleSettle(s.fromId, s.toId, s.amount, s.fromName, s.toName)}
+                        className="px-2.5 py-1 rounded-xl bg-white dark:bg-[#161B26] text-[#2D755C] dark:text-[#84D1B5] font-semibold flex items-center gap-1 shadow-xs"
+                      >
+                        <CheckCircle2 className="w-3 h-3" /> Settle
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 sm:p-5 shadow-xs border border-black/5 dark:border-white/5">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#647084] dark:text-[#9AA5B8]">
+                    {activeGroup.name} Bills ({filteredExpenses.length})
+                  </h3>
+                  <div className="flex gap-1.5">
+                    <select
+                      value={catFilter}
+                      onChange={(e) => setCatFilter(e.target.value)}
+                      className="px-2.5 py-1 rounded-xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs outline-none"
+                    >
+                      <option value="All">All Categories</option>
+                      {summary.categoryTotals.map((c) => (
+                        <option key={c.category} value={c.category}>
+                          {c.category}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {filteredExpenses.length === 0 ? (
+                  <div className="py-8 text-center">
+                    <Users className="w-8 h-8 text-[#9B89D9] mx-auto mb-2" />
+                    <p className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+                      No bills in {activeGroup.name} yet
+                    </p>
+                    <p className="text-xs text-[#647084] dark:text-[#9AA5B8] mt-1">
+                      Tap “Add Bill” to start logging shared expenses.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-black/5 dark:divide-white/5">
+                    {filteredExpenses.map((exp) => {
+                      const payer = activeGroup.members.find((m) => m.id === exp.paidByMemberId);
+                      const cat = categories.find((c) => c.name === exp.categoryName);
+                      const myShare = selfMember ? exp.splits[selfMember.id] || 0 : 0;
+                      return (
+                        <div key={exp.id} className="py-3 flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] flex items-center justify-center text-base shrink-0">
+                              {exp.isSettlement ? '🤝' : cat?.icon ?? '💳'}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-[#171C26] dark:text-white truncate">
+                                {exp.title}
+                              </p>
+                              <p className="text-[11px] text-[#647084] dark:text-[#9AA5B8]">
+                                {exp.expenseDate} • {exp.categoryName} •{' '}
+                                <strong>{payer?.name ?? 'Someone'}</strong> paid
+                                {!exp.isSettlement &&
+                                  ` • Your share: ${formatINR(myShare, hideAmounts, decimals)}`}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="text-sm font-bold tabular-nums text-[#171C26] dark:text-white mr-1">
+                              {formatINR(exp.amount, hideAmounts, decimals)}
+                            </span>
+                            {!exp.isSettlement && (
+                              <button
+                                type="button"
+                                onClick={() => openEditExpense(exp)}
+                                className="p-1.5 rounded-xl text-[#647084] hover:bg-black/5 dark:hover:bg-white/10"
+                                title="Edit split"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onDeleteSplitExpense(exp.id)}
+                              className="p-1.5 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                              title="Delete split"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}
 
-          {/* Ledger Feed */}
-          <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 sm:p-5 shadow-xs border border-black/5 dark:border-white/5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#647084] dark:text-[#9AA5B8] mb-3">
-              {activeGroup.name} Ledger ({filteredExpenses.length})
-            </h3>
-
-            {filteredExpenses.length === 0 ? (
-              <div className="py-8 text-center">
-                <Users className="w-8 h-8 text-[#9B89D9] mx-auto mb-2" />
-                <p className="font-display text-sm font-bold text-[#171C26] dark:text-white">
-                  No shared bills with {activeGroup.name} yet
-                </p>
-                <p className="text-xs text-[#647084] dark:text-[#9AA5B8] mt-1">
-                  Tap “Add Split” whenever anyone pays for Food, Travel, or Shopping.
-                </p>
+          {/* SUB-TAB 2: DEDICATED SPLIT / TRIP ANALYSIS */}
+          {subTab === 'analysis' && splitAnalytics && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="rounded-3xl bg-[#EFEAFF]/80 dark:bg-[#241E38] p-3.5">
+                  <span className="text-[11px] font-semibold text-[#6248B5] dark:text-[#C5B6FF]">
+                    Total Group Spend
+                  </span>
+                  <p className="font-display text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+                    {formatINR(summary.totalGroupSpend, hideAmounts, decimals)}
+                  </p>
+                </div>
+                <div className="rounded-3xl bg-[#E8F2FF]/80 dark:bg-[#1A263A] p-3.5">
+                  <span className="text-[11px] font-semibold text-[#2E64AD] dark:text-[#8FC0FF]">
+                    Bills Logged
+                  </span>
+                  <p className="font-display text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+                    {splitAnalytics.billCount}
+                  </p>
+                </div>
+                <div className="rounded-3xl bg-[#E6F4EE]/80 dark:bg-[#182B25] p-3.5">
+                  <span className="text-[11px] font-semibold text-[#2D755C] dark:text-[#84D1B5]">
+                    Avg / Bill
+                  </span>
+                  <p className="font-display text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+                    {formatINR(splitAnalytics.avgPerBill, hideAmounts, decimals)}
+                  </p>
+                </div>
+                <div className="rounded-3xl bg-[#FFEFE6]/80 dark:bg-[#2F211B] p-3.5">
+                  <span className="text-[11px] font-semibold text-[#B8572A] dark:text-[#FFB08A]">
+                    Top Contributor
+                  </span>
+                  <p className="font-display text-sm font-bold text-[#171C26] dark:text-white mt-1 truncate">
+                    {splitAnalytics.topPayer
+                      ? `${splitAnalytics.topPayer.name} (${formatINR(splitAnalytics.topPayer.paid, hideAmounts)})`
+                      : '—'}
+                  </p>
+                </div>
               </div>
-            ) : (
-              <div className="divide-y divide-black/5 dark:divide-white/5">
-                {filteredExpenses.map((exp) => {
-                  const payer = activeGroup.members.find((m) => m.id === exp.paidByMemberId);
-                  const cat = categories.find((c) => c.name === exp.categoryName);
-                  const myShare = selfMember ? exp.splits[selfMember.id] || 0 : 0;
-                  return (
-                    <div key={exp.id} className="py-3 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] flex items-center justify-center text-base shrink-0">
-                          {exp.isSettlement ? '🤝' : cat?.icon ?? '💳'}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-[#171C26] dark:text-white truncate">
-                            {exp.title}
-                          </p>
-                          <p className="text-[11px] text-[#647084] dark:text-[#9AA5B8]">
-                            {exp.expenseDate} • {exp.categoryName} •{' '}
-                            <strong>{payer?.name ?? 'Someone'}</strong> paid
-                            {!exp.isSettlement && ` • Your share: ${formatINR(myShare, hideAmounts)}`}
-                          </p>
-                        </div>
-                      </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        <span className="text-sm font-bold tabular-nums text-[#171C26] dark:text-white mr-1">
-                          {formatINR(exp.amount, hideAmounts)}
-                        </span>
-                        {!exp.isSettlement && (
-                          <button
-                            type="button"
-                            onClick={() => openEditExpense(exp)}
-                            className="p-1.5 rounded-xl text-[#647084] hover:bg-black/5 dark:hover:bg-white/10"
-                            title="Edit split"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onDeleteSplitExpense(exp.id)}
-                          className="p-1.5 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                          title="Delete split"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+              {/* Member Paid vs Share Bar Chart */}
+              <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
+                <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white mb-3">
+                  Who Paid vs. Fair Share
+                </h3>
+                <div className="h-56 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={splitAnalytics.memberChart}>
+                      <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.12} />
+                      <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 10 }} width={46} />
+                      <Tooltip formatter={(val) => `₹${Number(val).toLocaleString('en-IN')}`} />
+                      <Bar dataKey="paid" name="Paid" fill="#5EA38C" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="share" name="Owed Share" fill="#9B89D9" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              {/* Category Pie + Daily Trip Spend Trend */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
+                  <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white mb-3">
+                    {activeGroup.name} Categories
+                  </h3>
+                  {splitAnalytics.catPie.length === 0 ? (
+                    <p className="text-xs text-[#647084] py-10 text-center">No categorised bills yet.</p>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row items-center gap-4">
+                      <div className="w-40 h-40 shrink-0">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Pie
+                              data={splitAnalytics.catPie}
+                              dataKey="value"
+                              nameKey="name"
+                              innerRadius={38}
+                              outerRadius={64}
+                              paddingAngle={3}
+                            >
+                              {splitAnalytics.catPie.map((c) => (
+                                <Cell key={c.name} fill={c.color} />
+                              ))}
+                            </Pie>
+                            <Tooltip formatter={(val) => `₹${Number(val).toLocaleString('en-IN')}`} />
+                          </PieChart>
+                        </ResponsiveContainer>
+                      </div>
+                      <div className="flex-1 w-full space-y-2">
+                        {splitAnalytics.catPie.map((c) => (
+                          <div key={c.name} className="flex justify-between text-xs">
+                            <span className="font-medium">
+                              {c.icon} {c.name}
+                            </span>
+                            <span className="tabular-nums text-[#647084]">
+                              {formatINR(c.value, hideAmounts, decimals)} ({c.pct}%)
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     </div>
-                  );
-                })}
+                  )}
+                </div>
+
+                <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
+                  <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white mb-3">
+                    Spend Timeline
+                  </h3>
+                  {splitAnalytics.dailyTrend.length === 0 ? (
+                    <p className="text-xs text-[#647084] py-10 text-center">Add bills to see daily trend.</p>
+                  ) : (
+                    <div className="h-44 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={splitAnalytics.dailyTrend}>
+                          <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.12} />
+                          <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+                          <YAxis tick={{ fontSize: 10 }} width={40} />
+                          <Tooltip formatter={(val) => `₹${Number(val).toLocaleString('en-IN')}`} />
+                          <Area
+                            type="monotone"
+                            dataKey="amount"
+                            stroke="#6E9FE0"
+                            fill="#6E9FE0"
+                            fillOpacity={0.2}
+                          />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
+                </div>
               </div>
-            )}
-          </div>
+            </div>
+          )}
+
+          {/* SUB-TAB 3: EXPENSES OVERVIEW TABLE & EXPORT */}
+          {subTab === 'overview' && (
+            <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+                    {activeGroup.name} — Expenses Overview
+                  </h3>
+                  <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
+                    Complete breakdown per member & exportable statement
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => exportSplitReportPdf(activeGroup, groupExpenses)}
+                    className="px-3 py-1.5 rounded-xl bg-[#FFEAF1] dark:bg-[#3B222C] text-[#B5436B] dark:text-[#FF9EBF] text-xs font-semibold flex items-center gap-1"
+                  >
+                    <FileText className="w-3.5 h-3.5" /> PDF Report
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      exportSplitGroupToExcel(activeGroup.name, activeGroup.members, groupExpenses)
+                    }
+                    className="px-3 py-1.5 rounded-xl bg-[#E6F4EE] dark:bg-[#1E332B] text-[#2D755C] dark:text-[#84D1B5] text-xs font-semibold flex items-center gap-1"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" /> Excel (.xlsx)
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <select
+                  value={memberFilter}
+                  onChange={(e) => setMemberFilter(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium outline-none"
+                >
+                  <option value="All">Paid by: Everyone</option>
+                  {activeGroup.members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      Paid by: {m.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={catFilter}
+                  onChange={(e) => setCatFilter(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium outline-none"
+                >
+                  <option value="All">Category: All</option>
+                  {summary.categoryTotals.map((c) => (
+                    <option key={c.category} value={c.category}>
+                      {c.category}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-black/8 dark:border-white/10 text-[#647084] dark:text-[#9AA5B8]">
+                      <th className="py-2 pr-3">Date</th>
+                      <th className="py-2 pr-3">Item</th>
+                      <th className="py-2 pr-3">Category</th>
+                      <th className="py-2 pr-3">Paid By</th>
+                      {activeGroup.members.map((m) => (
+                        <th key={m.id} className="py-2 pr-3 text-right">
+                          {m.name}
+                        </th>
+                      ))}
+                      <th className="py-2 text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-black/5 dark:divide-white/5">
+                    {filteredExpenses.map((e) => {
+                      const payer = activeGroup.members.find((m) => m.id === e.paidByMemberId)?.name ?? '—';
+                      return (
+                        <tr key={e.id}>
+                          <td className="py-2.5 pr-3 whitespace-nowrap text-[#647084]">{e.expenseDate}</td>
+                          <td className="py-2.5 pr-3 font-semibold">{e.title}</td>
+                          <td className="py-2.5 pr-3">{e.categoryName}</td>
+                          <td className="py-2.5 pr-3">{payer}</td>
+                          {activeGroup.members.map((m) => (
+                            <td key={m.id} className="py-2.5 pr-3 text-right tabular-nums text-[#647084]">
+                              {formatINR(e.splits[m.id] ?? 0, hideAmounts, decimals)}
+                            </td>
+                          ))}
+                          <td className="py-2.5 text-right font-bold tabular-nums">
+                            {formatINR(e.amount, hideAmounts, decimals)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </>
       )}
 
-      {/* Modal: New / Edit Person or Group */}
+      {/* Modal: Join Shared Group by Code */}
+      {joinOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4">
+          <div className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-6 shadow-2xl animate-sheet-up">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-display text-base font-bold">Join Live Shared Group</h3>
+              <button type="button" onClick={() => setJoinOpen(false)} className="p-1.5 text-[#647084]">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-[#647084] dark:text-[#9AA5B8] mb-3">
+              Enter the 6-character invite code shared by your friend (requires Cloud Sync sign-in).
+            </p>
+            <form onSubmit={handleJoinSubmit} className="space-y-3">
+              <input
+                type="text"
+                required
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                placeholder="e.g. A7K9P2"
+                className="w-full px-4 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-sm font-bold tracking-widest uppercase outline-none"
+              />
+              {joinMsg && (
+                <p className="text-xs text-[#2D755C] dark:text-[#84D1B5] bg-[#E6F4EE] dark:bg-[#1E332B] px-3 py-2 rounded-xl">
+                  {joinMsg}
+                </p>
+              )}
+              <button
+                type="submit"
+                className="w-full py-3 rounded-2xl bg-[#9B89D9] text-white text-sm font-semibold flex items-center justify-center gap-1.5"
+              >
+                <Copy className="w-4 h-4" /> Join Group Live
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: New / Edit Trip, Person, or Group */}
       {groupModalOpen && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4">
           <div className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-6 shadow-2xl animate-sheet-up">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-display text-base font-bold text-[#171C26] dark:text-white">
-                {editingGroupId ? 'Edit Person or Group' : 'New Person or Group'}
+                {editingGroupId ? 'Edit Trip / Split Group' : 'New Trip, Person or Group'}
               </h3>
               <button
                 type="button"
@@ -710,25 +1175,26 @@ export function SplitsSection({
             </div>
 
             {!editingGroupId && (
-              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F0F2F7] dark:bg-[#1F2636] mb-4">
-                <button
-                  type="button"
-                  onClick={() => setIsDirectPerson(true)}
-                  className={`py-2 rounded-xl text-xs font-semibold ${
-                    isDirectPerson ? 'bg-white dark:bg-[#161B26] shadow-xs' : 'text-[#647084]'
-                  }`}
-                >
-                  1-on-1 Person
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsDirectPerson(false)}
-                  className={`py-2 rounded-xl text-xs font-semibold ${
-                    !isDirectPerson ? 'bg-white dark:bg-[#161B26] shadow-xs' : 'text-[#647084]'
-                  }`}
-                >
-                  Multi-Person Group
-                </button>
+              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#F0F2F7] dark:bg-[#1F2636] mb-4">
+                {[
+                  { id: 'trip', label: '✈️ Trip' },
+                  { id: 'person', label: '🧑 1-on-1' },
+                  { id: 'group', label: '🏠 Group' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setGroupType(opt.id as GroupKind);
+                      setGroupEmoji(opt.id === 'trip' ? '✈️' : opt.id === 'person' ? '🧑' : '🏠');
+                    }}
+                    className={`py-2 rounded-xl text-xs font-semibold ${
+                      groupType === opt.id ? 'bg-white dark:bg-[#161B26] shadow-xs' : 'text-[#647084]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             )}
 
@@ -738,28 +1204,43 @@ export function SplitsSection({
                 required
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
-                placeholder={isDirectPerson ? 'Friend name (e.g. Ananya, Karthik)' : 'Group name (e.g. Coorg Trip)'}
+                placeholder={
+                  groupType === 'person'
+                    ? 'Friend name (e.g. Ananya, Karthik)'
+                    : groupType === 'trip'
+                    ? 'Trip name (e.g. Coorg Trip, Pondy Weekend)'
+                    : 'Group name (e.g. Flatmates, Office Lunch)'
+                }
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-sm outline-none"
               />
 
-              {!isDirectPerson && (
+              {groupType !== 'person' && (
                 <input
                   type="text"
                   value={otherMembersText}
                   onChange={(e) => setOtherMembersText(e.target.value)}
-                  placeholder="Other members (comma separated: Karthik, Divya)"
+                  placeholder="Members (comma separated: Karthik, Divya, Rohan)"
                   className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs outline-none"
                 />
               )}
 
+              <input
+                type="number"
+                min="0"
+                value={budgetLimitInput}
+                onChange={(e) => setBudgetLimitInput(e.target.value)}
+                placeholder="Optional trip/group budget ₹ (e.g. 15000)"
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs outline-none"
+              />
+
               <div>
                 <span className="block text-xs font-semibold text-[#647084] mb-1.5">
-                  Choose Avatar ({AVATAR_EMOJIS.length} options)
+                  Choose Avatar ({AVATAR_EMOJIS.length} realistic options)
                 </span>
                 <div className="grid grid-cols-8 gap-1.5 max-h-36 overflow-y-auto p-1">
-                  {AVATAR_EMOJIS.map((em) => (
+                  {AVATAR_EMOJIS.map((em, idx) => (
                     <button
-                      key={em}
+                      key={`${em}-${idx}`}
                       type="button"
                       onClick={() => setGroupEmoji(em)}
                       className={`h-9 rounded-xl text-lg flex items-center justify-center transition ${
@@ -796,11 +1277,7 @@ export function SplitsSection({
                 type="submit"
                 className="w-full py-3 rounded-2xl bg-[#9B89D9] hover:bg-[#8975cf] text-white text-sm font-semibold"
               >
-                {editingGroupId
-                  ? 'Save Changes'
-                  : isDirectPerson
-                  ? 'Create Person Ledger'
-                  : 'Create Group'}
+                {editingGroupId ? 'Save Changes' : 'Create Shared Workspace'}
               </button>
             </form>
           </div>
@@ -813,7 +1290,7 @@ export function SplitsSection({
           <div className="w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-5 sm:p-6 shadow-2xl animate-sheet-up">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-display text-base font-bold text-[#171C26] dark:text-white">
-                {editingExpId ? 'Edit Split in' : 'Add Split in'} {activeGroup.avatarEmoji} {activeGroup.name}
+                {editingExpId ? 'Edit Bill in' : 'Add Bill in'} {activeGroup.avatarEmoji} {activeGroup.name}
               </h3>
               <button
                 type="button"
@@ -852,7 +1329,7 @@ export function SplitsSection({
                 type="text"
                 value={expTitle}
                 onChange={(e) => setExpTitle(e.target.value)}
-                placeholder="What was it for? (e.g. Chai & snacks, Auto, Groceries)"
+                placeholder="What was it for? (e.g. Chai & snacks, Hotel, Auto)"
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-sm outline-none"
               />
 
@@ -890,7 +1367,7 @@ export function SplitsSection({
                           : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#647084]'
                       }`}
                     >
-                      {m.emoji ?? '👤'} {m.name}
+                      {m.emoji ?? '🧑'} {m.name}
                     </button>
                   ))}
                 </div>
@@ -959,7 +1436,7 @@ export function SplitsSection({
               {!editingExpId && (
                 <label className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs text-[#647084] cursor-pointer">
                   <Camera className="w-4 h-4 text-[#9B89D9]" />
-                  <span>{receiptDataUrl || receiptPath ? 'Receipt attached ✓' : 'Attach split bill photo'}</span>
+                  <span>{receiptDataUrl || receiptPath ? 'Receipt attached' : 'Attach split bill photo'}</span>
                   <input type="file" accept="image/*" onChange={handleReceiptUpload} className="hidden" />
                 </label>
               )}
@@ -968,7 +1445,7 @@ export function SplitsSection({
                 type="submit"
                 className="w-full py-3.5 rounded-2xl bg-[#9B89D9] hover:bg-[#8975cf] text-white text-sm font-semibold"
               >
-                {editingExpId ? 'Update Split' : 'Save Split'}
+                {editingExpId ? 'Update Bill' : 'Save Bill'}
               </button>
             </form>
           </div>

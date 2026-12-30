@@ -318,7 +318,44 @@ export function exportToCsvForSheets(expenses: Expense[]) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `Expenses_GoogleSheets.csv`;
+  a.download = `LekkaChara_GoogleSheets.csv`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+export function exportSplitGroupToExcel(
+  groupName: string,
+  members: { id: string; name: string }[],
+  expenses: {
+    expenseDate: string;
+    title: string;
+    categoryName: string;
+    paidByMemberId: string;
+    amount: number;
+    splits: Record<string, number>;
+    isSettlement: boolean;
+  }[]
+) {
+  const wb = XLSX.utils.book_new();
+  const rows = expenses
+    .slice()
+    .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate))
+    .map((e) => {
+      const payer = members.find((m) => m.id === e.paidByMemberId)?.name ?? e.paidByMemberId;
+      const base: Record<string, string | number> = {
+        Date: e.expenseDate,
+        Item: e.title,
+        Category: e.categoryName,
+        Type: e.isSettlement ? 'Settlement' : 'Expense',
+        'Paid By': payer,
+        Amount: e.amount,
+      };
+      for (const m of members) {
+        base[`${m.name} Share`] = e.splits[m.id] ?? 0;
+      }
+      return base;
+    });
+  const sheet = XLSX.utils.json_to_sheet(rows);
+  XLSX.utils.book_append_sheet(wb, sheet, 'Split Ledger');
+  XLSX.writeFile(wb, `LekkaChara_${groupName.replace(/\s+/g, '_')}.xlsx`);
 }

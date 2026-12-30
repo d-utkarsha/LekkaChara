@@ -14,15 +14,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Check, Copy, Download, FileSpreadsheet, Upload } from 'lucide-react';
+import { FileSpreadsheet, Upload } from 'lucide-react';
 import { MONTH_NAMES, PASTEL_STYLES } from '../lib/constants';
 import { formatINR, getDaysInMonth, parseYearMonth } from '../lib/finance';
-import {
-  exportToCsvForSheets,
-  exportToExcelWorkbook,
-  importWorkbookOrCsv,
-} from '../lib/parsers';
-import type { Category, Expense, MonthlyBudget } from '../types';
+import { importWorkbookOrCsv } from '../lib/parsers';
+import type { AppSettings, Category, Expense, MonthlyBudget } from '../types';
+import { ExportBar } from './ExportBar';
 import { MonthYearPicker } from './MonthYearPicker';
 
 interface AnalyticsSectionProps {
@@ -31,7 +28,7 @@ interface AnalyticsSectionProps {
   selectedYM: string;
   onChangeYM: (ym: string) => void;
   budgetConfig: MonthlyBudget;
-  hideAmounts: boolean;
+  settings: AppSettings;
   onBulkImport: (items: Omit<Expense, 'id' | 'createdAt'>[]) => Promise<number>;
 }
 
@@ -41,13 +38,15 @@ export function AnalyticsSection({
   selectedYM,
   onChangeYM,
   budgetConfig,
-  hideAmounts,
+  settings,
   onBulkImport,
 }: AnalyticsSectionProps) {
   const { year: activeYear, monthIndex0, label } = parseYearMonth(selectedYM);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  const [copiedTsv, setCopiedTsv] = useState(false);
+
+  const decimals = settings.showDecimals ? 2 : 0;
+  const hideAmounts = settings.hideAmounts;
 
   const availableYears = useMemo(() => {
     const set = new Set<number>([2026, 2027, activeYear]);
@@ -173,29 +172,6 @@ export function AnalyticsSection({
     }
   };
 
-  const handleCopyForGoogleSheets = async () => {
-    const headers = ['Date', 'Category', 'Type', 'Amount', 'Payment', 'Note'];
-    const lines = [
-      headers.join('\t'),
-      ...yearExpenses
-        .slice()
-        .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate))
-        .map((e) =>
-          [
-            e.expenseDate,
-            e.categoryName,
-            e.isExtra ? 'Extra' : 'Daily',
-            e.amount,
-            e.paymentMethod,
-            e.note.replace(/\t/g, ' '),
-          ].join('\t')
-        ),
-    ];
-    await navigator.clipboard.writeText(lines.join('\n'));
-    setCopiedTsv(true);
-    setTimeout(() => setCopiedTsv(false), 2000);
-  };
-
   return (
     <div className="space-y-4">
       {/* Top Year & Month Picker + Summary */}
@@ -235,7 +211,7 @@ export function AnalyticsSection({
               Year Total
             </span>
             <p className="text-base font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
-              {formatINR(yearSummary.totalYear, hideAmounts)}
+              {formatINR(yearSummary.totalYear, hideAmounts, decimals)}
             </p>
           </div>
           <div className="rounded-2xl bg-[#EFEAFF]/80 dark:bg-[#241E38] p-3">
@@ -243,7 +219,7 @@ export function AnalyticsSection({
               Active Mo Avg
             </span>
             <p className="text-base font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
-              {formatINR(yearSummary.avgActiveMonth, hideAmounts)}
+              {formatINR(yearSummary.avgActiveMonth, hideAmounts, decimals)}
             </p>
           </div>
           <div className="rounded-2xl bg-[#FFEAF1]/80 dark:bg-[#3B222C]/75 p-3">
@@ -251,7 +227,7 @@ export function AnalyticsSection({
               Highest ({yearSummary.totalYear > 0 ? yearSummary.highest.fullName.slice(0, 3) : '—'})
             </span>
             <p className="text-base font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
-              {formatINR(yearSummary.highest.total, hideAmounts)}
+              {formatINR(yearSummary.highest.total, hideAmounts, decimals)}
             </p>
           </div>
           <div className="rounded-2xl bg-[#E6F4EE]/80 dark:bg-[#1E332B]/75 p-3">
@@ -259,7 +235,7 @@ export function AnalyticsSection({
               Lowest ({yearSummary.totalYear > 0 ? yearSummary.lowest.fullName.slice(0, 3) : '—'})
             </span>
             <p className="text-base font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
-              {formatINR(yearSummary.lowest.total, hideAmounts)}
+              {formatINR(yearSummary.lowest.total, hideAmounts, decimals)}
             </p>
           </div>
         </div>
@@ -270,34 +246,16 @@ export function AnalyticsSection({
         <div className="flex items-center gap-2">
           <FileSpreadsheet className="w-4 h-4 text-[#5EA38C]" />
           <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
-            Excel, Google Sheets & BHIM Statement Sync
+            PDF Statement, Excel, Google Sheets & BHIM Import
           </h3>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <button
-            type="button"
-            onClick={() => exportToExcelWorkbook(expenses, activeYear)}
-            className="py-2.5 px-3.5 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B] text-[#2D755C] dark:text-[#84D1B5] text-xs font-semibold flex items-center justify-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5" /> Export Excel (.xlsx)
-          </button>
-          <button
-            type="button"
-            onClick={() => exportToCsvForSheets(yearExpenses)}
-            className="py-2.5 px-3.5 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold flex items-center justify-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5" /> Google Sheets (.csv)
-          </button>
-          <button
-            type="button"
-            onClick={handleCopyForGoogleSheets}
-            className="py-2.5 px-3.5 rounded-2xl bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF] text-xs font-semibold flex items-center justify-center gap-1.5"
-          >
-            {copiedTsv ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            {copiedTsv ? 'Copied! Paste in Sheets' : 'Copy for Google Sheets'}
-          </button>
-        </div>
+        <ExportBar
+          expenses={expenses}
+          yearMonth={selectedYM}
+          budgetConfig={budgetConfig}
+          ownerName={settings.displayName}
+        />
 
         <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-dashed border-[#5EA38C]/50 bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer hover:border-[#5EA38C] transition">
           <div className="flex items-center gap-2.5">
@@ -329,7 +287,7 @@ export function AnalyticsSection({
         )}
       </div>
 
-      {/* Chart 1: Daily Spend Trend (Selected Month) */}
+      {/* Chart 1: Daily Spend Trend */}
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
@@ -424,7 +382,7 @@ export function AnalyticsSection({
                         {c.icon} {c.name}
                       </span>
                       <span className="tabular-nums text-[#647084] dark:text-[#9AA5B8]">
-                        {formatINR(c.value, hideAmounts)} ({c.pct}%)
+                        {formatINR(c.value, hideAmounts, decimals)} ({c.pct}%)
                       </span>
                     </div>
                     <div className="h-1.5 rounded-full bg-[#F0F2F7] dark:bg-[#1F2636] overflow-hidden">

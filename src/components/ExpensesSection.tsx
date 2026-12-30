@@ -5,14 +5,14 @@ import {
   Edit3,
   Image as ImageIcon,
   Plus,
+  Receipt,
   Search,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { PASTEL_STYLES } from '../lib/constants';
 import { formatINR, getDaysInMonth, parseYearMonth } from '../lib/finance';
-import type { Category, Expense, MonthlyBudget } from '../types';
+import type { AppSettings, Category, Expense, MonthlyBudget } from '../types';
 import { MonthYearPicker } from './MonthYearPicker';
 
 interface ExpensesSectionProps {
@@ -21,7 +21,7 @@ interface ExpensesSectionProps {
   selectedYM: string;
   onChangeYM: (ym: string) => void;
   budgetConfig: MonthlyBudget;
-  hideAmounts: boolean;
+  settings: AppSettings;
   onOpenAdd: (prefill?: Partial<Omit<Expense, 'id' | 'createdAt'>>) => void;
   onEdit: (expense: Expense) => void;
   onDelete: (id: string) => void;
@@ -34,7 +34,7 @@ export function ExpensesSection({
   selectedYM,
   onChangeYM,
   budgetConfig,
-  hideAmounts,
+  settings,
   onOpenAdd,
   onEdit,
   onDelete,
@@ -47,9 +47,18 @@ export function ExpensesSection({
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
 
+  const decimals = settings.showDecimals ? 2 : 0;
+  const hideAmounts = settings.hideAmounts;
+
   const { year, monthIndex0, label } = parseYearMonth(selectedYM);
   const daysInMonth = getDaysInMonth(year, monthIndex0);
-  const firstWeekday = new Date(year, monthIndex0, 1).getDay();
+  const rawFirstDay = new Date(year, monthIndex0, 1).getDay(); // 0=Sun
+  const firstWeekdayOffset =
+    settings.weekStartsOn === 'monday' ? (rawFirstDay === 0 ? 6 : rawFirstDay - 1) : rawFirstDay;
+  const weekdayLabels =
+    settings.weekStartsOn === 'monday'
+      ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+      : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   const monthExpenses = useMemo(
     () => expenses.filter((e) => e.expenseDate.startsWith(selectedYM)),
@@ -129,6 +138,16 @@ export function ExpensesSection({
     return { icon: cat?.icon ?? '💳', style };
   };
 
+  const formatGroupHeading = (iso: string) => {
+    if (settings.dateFormat === 'YYYY-MM-DD') return iso;
+    return new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', {
+      weekday: 'short',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  };
+
   return (
     <div className="space-y-4">
       {/* Top Month Hero Card */}
@@ -167,19 +186,19 @@ export function ExpensesSection({
           <div className="rounded-2xl bg-[#E6F4EE]/90 dark:bg-[#1E332B]/80 p-3 border border-[#BCE2D2]/50 dark:border-transparent">
             <span className="text-[11px] font-semibold text-[#2D755C] dark:text-[#84D1B5]">Daily</span>
             <p className="text-base sm:text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
-              {formatINR(regularTotal, hideAmounts)}
+              {formatINR(regularTotal, hideAmounts, decimals)}
             </p>
           </div>
           <div className="rounded-2xl bg-[#EFEAFF]/90 dark:bg-[#2B2542]/80 p-3 border border-[#D4C8FA]/50 dark:border-transparent">
             <span className="text-[11px] font-semibold text-[#6248B5] dark:text-[#C5B6FF]">Extra</span>
             <p className="text-base sm:text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
-              {formatINR(extraTotal, hideAmounts)}
+              {formatINR(extraTotal, hideAmounts, decimals)}
             </p>
           </div>
           <div className="rounded-2xl bg-[#E8F2FF]/90 dark:bg-[#1E2E45]/80 p-3 border border-[#C3DCFC]/50 dark:border-transparent">
             <span className="text-[11px] font-semibold text-[#2E64AD] dark:text-[#8FC0FF]">Grand Total</span>
             <p className="text-base sm:text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
-              {formatINR(regularTotal + extraTotal, hideAmounts)}
+              {formatINR(regularTotal + extraTotal, hideAmounts, decimals)}
             </p>
           </div>
         </div>
@@ -194,7 +213,7 @@ export function ExpensesSection({
           </button>
           <button
             type="button"
-            onClick={() => onOpenAdd({ paymentMethod: 'BHIM UPI' })}
+            onClick={() => onOpenAdd({ paymentMethod: settings.defaultPaymentMethod })}
             className="py-2.5 px-4 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold flex items-center gap-1.5 transition"
           >
             <ClipboardPaste className="w-3.5 h-3.5" /> BHIM / UPI Quick Fill
@@ -228,13 +247,13 @@ export function ExpensesSection({
           </div>
 
           <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-semibold text-[#9AA5B8] mb-1.5">
-            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+            {weekdayLabels.map((d) => (
               <div key={d}>{d}</div>
             ))}
           </div>
 
           <div className="grid grid-cols-7 gap-1.5">
-            {Array.from({ length: firstWeekday }).map((_, idx) => (
+            {Array.from({ length: firstWeekdayOffset }).map((_, idx) => (
               <div key={`pad-${idx}`} />
             ))}
             {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
@@ -278,7 +297,7 @@ export function ExpensesSection({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search food, Zomato, #tag, UPI..."
+              placeholder="Search food, chai, Zomato, #tag, UPI..."
               className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white dark:bg-[#161B26] text-xs outline-none border border-black/5 dark:border-white/5"
             />
           </div>
@@ -331,7 +350,7 @@ export function ExpensesSection({
       {groupedByDate.length === 0 ? (
         <div className="rounded-3xl bg-white dark:bg-[#161B26] p-8 text-center border border-black/5 dark:border-white/5">
           <div className="w-12 h-12 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B] text-[#5EA38C] flex items-center justify-center mx-auto mb-3">
-            <Sparkles className="w-6 h-6" />
+            <Receipt className="w-6 h-6" />
           </div>
           <p className="font-display text-sm font-bold text-[#171C26] dark:text-white">
             No expenses here yet
@@ -349,14 +368,10 @@ export function ExpensesSection({
             >
               <div className="flex items-center justify-between pb-2.5 mb-2 border-b border-black/5 dark:border-white/5">
                 <span className="text-xs font-semibold text-[#647084] dark:text-[#9AA5B8]">
-                  {new Date(`${group.date}T00:00:00`).toLocaleDateString('en-IN', {
-                    weekday: 'short',
-                    day: 'numeric',
-                    month: 'short',
-                  })}
+                  {formatGroupHeading(group.date)}
                 </span>
                 <span className="text-xs font-bold tabular-nums text-[#171C26] dark:text-white">
-                  {formatINR(group.total, hideAmounts)}
+                  {formatINR(group.total, hideAmounts, decimals)}
                 </span>
               </div>
 
@@ -364,10 +379,13 @@ export function ExpensesSection({
                 {group.items.map((item) => {
                   const { icon, style } = catStyleFor(item.categoryName);
                   return (
-                    <div key={item.id} className="py-2.5 flex items-center justify-between gap-3">
+                    <div
+                      key={item.id}
+                      className={`${settings.compactList ? 'py-1.5' : 'py-2.5'} flex items-center justify-between gap-3`}
+                    >
                       <div className="flex items-center gap-3 min-w-0">
                         <div
-                          className={`w-10 h-10 rounded-2xl shrink-0 flex items-center justify-center text-base ${style.bg} ${style.darkBg}`}
+                          className={`${settings.compactList ? 'w-8 h-8 text-sm' : 'w-10 h-10 text-base'} rounded-2xl shrink-0 flex items-center justify-center ${style.bg} ${style.darkBg}`}
                         >
                           {icon}
                         </div>
@@ -397,7 +415,7 @@ export function ExpensesSection({
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         <span className="text-sm font-bold tabular-nums text-[#171C26] dark:text-white mr-1">
-                          {formatINR(item.amount, hideAmounts)}
+                          {formatINR(item.amount, hideAmounts, decimals)}
                         </span>
                         {(item.receiptDataUrl || item.receiptPath) && (
                           <button

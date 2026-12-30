@@ -1,7 +1,41 @@
-import type { Category, PastelColorKey, PaymentMethod } from '../types';
+import type { AccentPreset, Category, PastelColorKey, PaymentMethod } from '../types';
 
 export const APP_NAME = 'LekkaChara';
 export const APP_TAGLINE = 'Your daily lekkha, made effortless';
+
+export const ACCENT_PRESETS: Record<
+  AccentPreset,
+  { label: string; primary: string; hover: string; softBg: string; softText: string }
+> = {
+  sage: {
+    label: 'Mint Sage',
+    primary: '#5EA38C',
+    hover: '#4E8F79',
+    softBg: '#E6F4EE',
+    softText: '#2D755C',
+  },
+  sky: {
+    label: 'Ocean Sky',
+    primary: '#5B8FD6',
+    hover: '#497BC2',
+    softBg: '#E8F2FF',
+    softText: '#2E64AD',
+  },
+  lavender: {
+    label: 'Soft Iris',
+    primary: '#8A76D1',
+    hover: '#7661BE',
+    softBg: '#EFEAFF',
+    softText: '#6248B5',
+  },
+  peach: {
+    label: 'Warm Coral',
+    primary: '#E07F5A',
+    hover: '#CC6D49',
+    softBg: '#FFEFE6',
+    softText: '#B8572A',
+  },
+};
 
 export const PASTEL_STYLES: Record<
   PastelColorKey,
@@ -90,15 +124,15 @@ export const PASTEL_STYLES: Record<
 };
 
 export const DEFAULT_CATEGORIES: Category[] = [
-  { id: 'cat-food', name: 'Food', icon: '🍜', color: 'peach', isExtra: false, sortOrder: 1 },
+  { id: 'cat-food', name: 'Food', icon: '🍽️', color: 'peach', isExtra: false, sortOrder: 1 },
   { id: 'cat-shopping', name: 'Shopping', icon: '🛍️', color: 'lavender', isExtra: false, sortOrder: 2 },
-  { id: 'cat-groceries', name: 'Groceries', icon: '🥑', color: 'sage', isExtra: false, sortOrder: 3 },
+  { id: 'cat-groceries', name: 'Groceries', icon: '🛒', color: 'sage', isExtra: false, sortOrder: 3 },
   { id: 'cat-travel', name: 'Travel', icon: '🚕', color: 'sky', isExtra: false, sortOrder: 4 },
-  { id: 'cat-bills', name: 'Bills', icon: '⚡', color: 'amber', isExtra: false, sortOrder: 5 },
-  { id: 'cat-health', name: 'Health', icon: '💊', color: 'mint', isExtra: false, sortOrder: 6 },
-  { id: 'cat-fun', name: 'Fun', icon: '🎬', color: 'rose', isExtra: false, sortOrder: 7 },
-  { id: 'cat-daily', name: 'Daily Track', icon: '📝', color: 'sky', isExtra: false, sortOrder: 8 },
-  { id: 'cat-extra', name: 'Extra', icon: '✨', color: 'slate', isExtra: true, sortOrder: 9 },
+  { id: 'cat-bills', name: 'Bills', icon: '🧾', color: 'amber', isExtra: false, sortOrder: 5 },
+  { id: 'cat-health', name: 'Health', icon: '🩺', color: 'mint', isExtra: false, sortOrder: 6 },
+  { id: 'cat-fun', name: 'Entertainment', icon: '🎬', color: 'rose', isExtra: false, sortOrder: 7 },
+  { id: 'cat-daily', name: 'Daily Track', icon: '📅', color: 'sky', isExtra: false, sortOrder: 8 },
+  { id: 'cat-extra', name: 'Extra', icon: '💼', color: 'slate', isExtra: true, sortOrder: 9 },
 ];
 
 export const PAYMENT_METHODS: PaymentMethod[] = ['BHIM UPI', 'UPI', 'Cash', 'Card', 'NetBanking'];
@@ -118,15 +152,16 @@ export const MONTH_NAMES = [
   'December',
 ];
 
-export const CUTE_EMOJIS = [
-  '🍜', '☕', '🧋', '🍕', '🛍️', '🥑', '🚕', '⚡',
-  '💊', '🎬', '📚', '🎁', '🐾', '✨', '🏠', '🎮',
-  '🏋️', '✈️', '🎵', '🧁', '🧴', '🪴', '💐', '🧸',
+// Realistic everyday & lifestyle emojis
+export const CATEGORY_EMOJIS = [
+  '🍽️', '☕', '🍛', '🍕', '🛒', '🛍️', '🚕', '🚌',
+  '⛽', '🧾', '⚡', '📱', '🏠', '🩺', '💊', '🎬',
+  '🎧', '📚', '🎓', '💼', '🎁', '✈️', '🏋️', '📅',
 ];
 
 export const AVATAR_EMOJIS = [
-  '🦊', '🐼', '🐨', '🐰', '🐻', '🐱', '🐶', '🦋',
-  '🐝', '🐢', '🐬', '🦉', '🦄', '🐸', '🐧', '🦁',
-  '🌿', '🌸', '🌻', '🍓', '🍑', '🧋', '🍩', '🧁',
-  '✈️', '🏠', '🎧', '🎨', '⚡', '🌙', '🌈', '💫',
+  '🧑', '👩', '👨', '👫', '🧑‍💻', '👩‍🎓', '👨‍💼', '🧑‍🍳',
+  '✈️', '🏖️', '⛰️', '🚗', '🚆', '🏨', '🏠', '🏢',
+  '🍽️', '☕', '🍕', '🛒', '🎉', '🎓', '💼', '🏋️',
+  '📷', '🎧', '🎟️', '🧾', '💳', '💼', '🌿', '🗺️',
 ];

@@ -13,8 +13,9 @@ import type {
   SplitGroup,
 } from '../types';
 
-const STORAGE_KEY = 'expense_tracker_store_v2';
-const QUEUE_KEY = 'expense_tracker_pending_queue_v1';
+const STORAGE_KEY = 'lekkachara_store_v3';
+const LEGACY_STORAGE_KEYS = ['expense_tracker_store_v2', 'pebble_expense_store_v1'];
+const QUEUE_KEY = 'lekkachara_pending_queue_v1';
 
 interface LocalSnapshot {
   categories: Category[];
@@ -44,6 +45,13 @@ const DEFAULT_SETTINGS: AppSettings = {
   displayName: 'Utkarsha',
   defaultMonthlyBudget: 6820,
   includeExtraInBudget: false,
+  defaultPaymentMethod: 'BHIM UPI',
+  weekStartsOn: 'sunday',
+  dateFormat: 'DD/MM/YYYY',
+  showDecimals: false,
+  warningThresholdPct: 80,
+  compactList: false,
+  accentPreset: 'sage',
   themePreference: 'light',
   hideAmounts: false,
   pinHash: null,
@@ -51,7 +59,16 @@ const DEFAULT_SETTINGS: AppSettings = {
 
 function loadLocalSnapshot(): LocalSnapshot {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    let raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      for (const legacyKey of LEGACY_STORAGE_KEYS) {
+        const legacy = localStorage.getItem(legacyKey);
+        if (legacy) {
+          raw = legacy;
+          break;
+        }
+      }
+    }
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<LocalSnapshot>;
       return {
@@ -59,7 +76,10 @@ function loadLocalSnapshot(): LocalSnapshot {
         expenses: parsed.expenses ?? [],
         budgets: parsed.budgets ?? {},
         recurring: parsed.recurring ?? [],
-        groups: parsed.groups ?? [],
+        groups: (parsed.groups ?? []).map((g) => ({
+          ...g,
+          groupType: g.groupType ?? (g.isDirectPerson ? 'person' : 'trip'),
+        })),
         splitExpenses: parsed.splitExpenses ?? [],
         settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
       };
@@ -93,6 +113,15 @@ function saveQueue(ops: PendingOp[]) {
   } catch {
     // Ignore storage quota issues
   }
+}
+
+function makeShareCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
 }
 
 export async function compressImageFile(file: File): Promise<{ blob: Blob; dataUrl: string }> {
@@ -145,7 +174,7 @@ export function useExpenseStore() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
     } catch {
-      // Ignore quota errors on large local base64 receipts
+      // Ignore quota errors
     }
   }, [snapshot]);
 
@@ -155,13 +184,16 @@ export function useExpenseStore() {
     setUndoHistory((prev) => [entry, ...prev].slice(0, 15));
   }, []);
 
-  const triggerUndo = useCallback(async (entry?: UndoEntry) => {
-    const target = entry ?? undoToast ?? undoHistory[0];
-    if (!target) return;
-    await target.restore();
-    setUndoToast((cur) => (cur?.id === target.id ? null : cur));
-    setUndoHistory((prev) => prev.filter((u) => u.id !== target.id));
-  }, [undoToast, undoHistory]);
+  const triggerUndo = useCallback(
+    async (entry?: UndoEntry) => {
+      const target = entry ?? undoToast ?? undoHistory[0];
+      if (!target) return;
+      await target.restore();
+      setUndoToast((cur) => (cur?.id === target.id ? null : cur));
+      setUndoHistory((prev) => prev.filter((u) => u.id !== target.id));
+    },
+    [undoToast, undoHistory]
+  );
 
   const dismissUndoToast = useCallback(() => setUndoToast(null), []);
 
@@ -231,240 +263,296 @@ export function useExpenseStore() {
     if (remaining.length === 0) setSyncMessage('Cloud synced');
   }, []);
 
-  const fetchCloudData = useCallback(async (activeUser: User) => {
-    if (!supabase) return;
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setSyncMessage('Offline mode (cached)');
-      return;
-    }
-    setSyncing(true);
-    setSyncMessage('Syncing cloud...');
-    try {
-      await flushPendingQueue(activeUser);
+  const fetchCloudData = useCallback(
+    async (activeUser: User) => {
+      if (!supabase) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setSyncMessage('Offline mode (cached)');
+        return;
+      }
+      setSyncing(true);
+      setSyncMessage('Syncing cloud...');
+      try {
+        await flushPendingQueue(activeUser);
 
-      const [
-        { data: profileData },
-        { data: catData },
-        { data: budgetData },
-        { data: expData },
-        { data: recData },
-        { data: grpData },
-        { data: splitData },
-      ] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', activeUser.id).maybeSingle(),
-        supabase.from('categories').select('*').order('sort_order', { ascending: true }),
-        supabase.from('monthly_budgets').select('*'),
-        supabase.from('expenses').select('*').order('expense_date', { ascending: false }),
-        supabase.from('recurring_expenses').select('*').order('day_of_month', { ascending: true }),
-        supabase.from('split_groups').select('*').order('created_at', { ascending: true }),
-        supabase.from('split_expenses').select('*').order('expense_date', { ascending: false }),
-      ]);
+        const [
+          { data: profileData },
+          { data: catData },
+          { data: budgetData },
+          { data: expData },
+          { data: recData },
+          { data: grpData },
+          { data: splitData },
+        ] = await Promise.all([
+          supabase.from('profiles').select('*').eq('id', activeUser.id).maybeSingle(),
+          supabase.from('categories').select('*').order('sort_order', { ascending: true }),
+          supabase.from('monthly_budgets').select('*'),
+          supabase.from('expenses').select('*').order('expense_date', { ascending: false }),
+          supabase.from('recurring_expenses').select('*').order('day_of_month', { ascending: true }),
+          supabase.from('split_groups').select('*').order('created_at', { ascending: true }),
+          supabase.from('split_expenses').select('*').order('expense_date', { ascending: false }),
+        ]);
 
-      const hasCloudData =
-        (catData && catData.length > 0) ||
-        (expData && expData.length > 0) ||
-        (grpData && grpData.length > 0);
+        const hasCloudData =
+          (catData && catData.length > 0) ||
+          (expData && expData.length > 0) ||
+          (grpData && grpData.length > 0);
 
-      if (!hasCloudData) {
-        const local = loadLocalSnapshot();
-        await supabase.from('profiles').upsert({
-          id: activeUser.id,
-          display_name: local.settings.displayName,
-          monthly_budget: local.settings.defaultMonthlyBudget,
-          include_extra_in_budget: local.settings.includeExtraInBudget,
-          theme_preference: local.settings.themePreference,
-          pin_hash: local.settings.pinHash,
-        });
+        if (!hasCloudData) {
+          const local = loadLocalSnapshot();
+          await supabase.from('profiles').upsert({
+            id: activeUser.id,
+            display_name: local.settings.displayName,
+            monthly_budget: local.settings.defaultMonthlyBudget,
+            include_extra_in_budget: local.settings.includeExtraInBudget,
+            theme_preference: local.settings.themePreference,
+            pin_hash: local.settings.pinHash,
+            preferences: local.settings,
+          });
 
-        const catPayload = local.categories.map((c, idx) => ({
-          id: c.id.length === 36 ? c.id : crypto.randomUUID(),
-          user_id: activeUser.id,
-          name: c.name,
-          icon: c.icon,
-          color: c.color,
-          is_extra: c.isExtra,
-          monthly_cap: c.monthlyCap ?? null,
-          sort_order: idx + 1,
-        }));
-        if (catPayload.length) await supabase.from('categories').insert(catPayload);
+          const catPayload = local.categories.map((c, idx) => ({
+            id: c.id.length === 36 ? c.id : crypto.randomUUID(),
+            user_id: activeUser.id,
+            name: c.name,
+            icon: c.icon,
+            color: c.color,
+            is_extra: c.isExtra,
+            monthly_cap: c.monthlyCap ?? null,
+            sort_order: idx + 1,
+          }));
+          if (catPayload.length) await supabase.from('categories').insert(catPayload);
 
-        if (local.expenses.length) {
-          for (let i = 0; i < local.expenses.length; i += 200) {
-            await supabase.from('expenses').insert(
-              local.expenses.slice(i, i + 200).map((e) => ({
-                id: e.id.length === 36 ? e.id : crypto.randomUUID(),
+          if (local.expenses.length) {
+            for (let i = 0; i < local.expenses.length; i += 200) {
+              await supabase.from('expenses').insert(
+                local.expenses.slice(i, i + 200).map((e) => ({
+                  id: e.id.length === 36 ? e.id : crypto.randomUUID(),
+                  user_id: activeUser.id,
+                  amount: e.amount,
+                  expense_date: e.expenseDate,
+                  category_name: e.categoryName,
+                  is_extra: e.isExtra,
+                  payment_method: e.paymentMethod,
+                  note: e.note,
+                  tags: e.tags,
+                  receipt_path: e.receiptPath ?? null,
+                }))
+              );
+            }
+          }
+
+          const budgetsArr = Object.values(local.budgets);
+          if (budgetsArr.length) {
+            await supabase.from('monthly_budgets').insert(
+              budgetsArr.map((b) => ({
                 user_id: activeUser.id,
-                amount: e.amount,
-                expense_date: e.expenseDate,
-                category_name: e.categoryName,
-                is_extra: e.isExtra,
-                payment_method: e.paymentMethod,
-                note: e.note,
-                tags: e.tags,
-                receipt_path: e.receiptPath ?? null,
+                year_month: b.yearMonth,
+                budget_amount: b.budgetAmount,
+                include_extra: b.includeExtra,
               }))
             );
           }
-        }
 
-        const budgetsArr = Object.values(local.budgets);
-        if (budgetsArr.length) {
-          await supabase.from('monthly_budgets').insert(
-            budgetsArr.map((b) => ({
-              user_id: activeUser.id,
-              year_month: b.yearMonth,
-              budget_amount: b.budgetAmount,
-              include_extra: b.includeExtra,
-            }))
-          );
-        }
-
-        if (local.recurring.length) {
-          await supabase.from('recurring_expenses').insert(
-            local.recurring.map((r) => ({
-              id: r.id.length === 36 ? r.id : crypto.randomUUID(),
-              user_id: activeUser.id,
-              title: r.title,
-              amount: r.amount,
-              category_name: r.categoryName,
-              is_extra: r.isExtra,
-              payment_method: r.paymentMethod,
-              day_of_month: r.dayOfMonth,
-              last_generated_ym: r.lastGeneratedYm ?? null,
-              is_active: r.isActive,
-            }))
-          );
-        }
-
-        if (local.groups.length) {
-          await supabase.from('split_groups').insert(
-            local.groups.map((g) => ({
-              id: g.id.length === 36 ? g.id : crypto.randomUUID(),
-              user_id: activeUser.id,
-              name: g.name,
-              is_direct_person: g.isDirectPerson,
-              avatar_emoji: g.avatarEmoji,
-              color: g.color,
-              members: g.members,
-            }))
-          );
-        }
-
-        if (local.splitExpenses.length) {
-          await supabase.from('split_expenses').insert(
-            local.splitExpenses.map((se) => ({
-              id: se.id.length === 36 ? se.id : crypto.randomUUID(),
-              user_id: activeUser.id,
-              group_id: se.groupId,
-              title: se.title,
-              amount: se.amount,
-              expense_date: se.expenseDate,
-              category_name: se.categoryName,
-              paid_by_member_id: se.paidByMemberId,
-              split_type: se.splitType,
-              splits: se.splits,
-              is_settlement: se.isSettlement,
-              receipt_path: se.receiptPath ?? null,
-              note: se.note,
-            }))
-          );
-        }
-
-        setSyncMessage('Cloud synced');
-        setSyncing(false);
-        return;
-      }
-
-      const budgetsRecord: Record<string, MonthlyBudget> = {};
-      for (const b of budgetData ?? []) {
-        budgetsRecord[b.year_month] = {
-          yearMonth: b.year_month,
-          budgetAmount: Number(b.budget_amount),
-          includeExtra: Boolean(b.include_extra),
-        };
-      }
-
-      setSnapshot((prev) => ({
-        categories:
-          catData && catData.length > 0
-            ? catData.map((c) => ({
-                id: c.id,
-                name: c.name,
-                icon: c.icon,
-                color: c.color,
-                isExtra: Boolean(c.is_extra),
-                monthlyCap: c.monthly_cap ? Number(c.monthly_cap) : null,
-                sortOrder: c.sort_order ?? 0,
+          if (local.recurring.length) {
+            await supabase.from('recurring_expenses').insert(
+              local.recurring.map((r) => ({
+                id: r.id.length === 36 ? r.id : crypto.randomUUID(),
+                user_id: activeUser.id,
+                title: r.title,
+                amount: r.amount,
+                category_name: r.categoryName,
+                is_extra: r.isExtra,
+                payment_method: r.paymentMethod,
+                day_of_month: r.dayOfMonth,
+                last_generated_ym: r.lastGeneratedYm ?? null,
+                is_active: r.isActive,
               }))
-            : prev.categories,
-        expenses: (expData ?? []).map((e) => ({
-          id: e.id,
-          amount: Number(e.amount),
-          expenseDate: e.expense_date,
-          categoryId: e.category_id,
-          categoryName: e.category_name,
-          isExtra: Boolean(e.is_extra),
-          paymentMethod: e.payment_method,
-          note: e.note ?? '',
-          tags: e.tags ?? [],
-          receiptPath: e.receipt_path,
-          createdAt: e.created_at,
-        })),
-        budgets: budgetsRecord,
-        recurring: (recData ?? []).map((r) => ({
-          id: r.id,
-          title: r.title,
-          amount: Number(r.amount),
-          categoryName: r.category_name,
-          isExtra: Boolean(r.is_extra),
-          paymentMethod: r.payment_method,
-          dayOfMonth: r.day_of_month,
-          lastGeneratedYm: r.last_generated_ym,
-          isActive: Boolean(r.is_active),
-        })),
-        groups: (grpData ?? []).map((g) => ({
-          id: g.id,
-          name: g.name,
-          isDirectPerson: Boolean(g.is_direct_person),
-          avatarEmoji: g.avatar_emoji,
-          color: g.color,
-          members: g.members ?? [],
-          createdAt: g.created_at,
-        })),
-        splitExpenses: (splitData ?? []).map((se) => ({
-          id: se.id,
-          groupId: se.group_id,
-          title: se.title,
-          amount: Number(se.amount),
-          expenseDate: se.expense_date,
-          categoryName: se.category_name,
-          paidByMemberId: se.paid_by_member_id,
-          splitType: se.split_type,
-          splits: se.splits ?? {},
-          isSettlement: Boolean(se.is_settlement),
-          receiptPath: se.receipt_path,
-          note: se.note ?? '',
-          createdAt: se.created_at,
-        })),
-        settings: profileData
-          ? {
-              ...prev.settings,
-              displayName: profileData.display_name || prev.settings.displayName,
-              defaultMonthlyBudget: Number(profileData.monthly_budget ?? prev.settings.defaultMonthlyBudget),
-              includeExtraInBudget: Boolean(profileData.include_extra_in_budget),
-              themePreference: profileData.theme_preference || prev.settings.themePreference,
-              pinHash: profileData.pin_hash ?? prev.settings.pinHash,
-            }
-          : prev.settings,
-      }));
-      setSyncMessage('Cloud synced');
-    } catch (err) {
-      console.error(err);
-      setSyncMessage('Saved locally (sync pending)');
-    } finally {
-      setSyncing(false);
-    }
-  }, [flushPendingQueue]);
+            );
+          }
+
+          if (local.groups.length) {
+            await supabase.from('split_groups').insert(
+              local.groups.map((g) => ({
+                id: g.id.length === 36 ? g.id : crypto.randomUUID(),
+                user_id: activeUser.id,
+                name: g.name,
+                is_direct_person: g.isDirectPerson,
+                group_type: g.groupType,
+                avatar_emoji: g.avatarEmoji,
+                color: g.color,
+                members: g.members,
+                share_code: g.shareCode ?? makeShareCode(),
+                budget_limit: g.budgetLimit ?? null,
+                trip_start_date: g.tripStartDate ?? null,
+                trip_end_date: g.tripEndDate ?? null,
+              }))
+            );
+          }
+
+          if (local.splitExpenses.length) {
+            await supabase.from('split_expenses').insert(
+              local.splitExpenses.map((se) => ({
+                id: se.id.length === 36 ? se.id : crypto.randomUUID(),
+                user_id: activeUser.id,
+                group_id: se.groupId,
+                title: se.title,
+                amount: se.amount,
+                expense_date: se.expenseDate,
+                category_name: se.categoryName,
+                paid_by_member_id: se.paidByMemberId,
+                split_type: se.splitType,
+                splits: se.splits,
+                is_settlement: se.isSettlement,
+                receipt_path: se.receiptPath ?? null,
+                note: se.note,
+              }))
+            );
+          }
+
+          setSyncMessage('Cloud synced');
+          setSyncing(false);
+          return;
+        }
+
+        const budgetsRecord: Record<string, MonthlyBudget> = {};
+        for (const b of budgetData ?? []) {
+          budgetsRecord[b.year_month] = {
+            yearMonth: b.year_month,
+            budgetAmount: Number(b.budget_amount),
+            includeExtra: Boolean(b.include_extra),
+          };
+        }
+
+        const myAccessId = `u_${activeUser.id.slice(0, 8)}`;
+
+        setSnapshot((prev) => ({
+          categories:
+            catData && catData.length > 0
+              ? catData.map((c) => ({
+                  id: c.id,
+                  name: c.name,
+                  icon: c.icon,
+                  color: c.color,
+                  isExtra: Boolean(c.is_extra),
+                  monthlyCap: c.monthly_cap ? Number(c.monthly_cap) : null,
+                  sortOrder: c.sort_order ?? 0,
+                }))
+              : prev.categories,
+          expenses: (expData ?? []).map((e) => ({
+            id: e.id,
+            amount: Number(e.amount),
+            expenseDate: e.expense_date,
+            categoryId: e.category_id,
+            categoryName: e.category_name,
+            isExtra: Boolean(e.is_extra),
+            paymentMethod: e.payment_method,
+            note: e.note ?? '',
+            tags: e.tags ?? [],
+            receiptPath: e.receipt_path,
+            createdAt: e.created_at,
+          })),
+          budgets: budgetsRecord,
+          recurring: (recData ?? []).map((r) => ({
+            id: r.id,
+            title: r.title,
+            amount: Number(r.amount),
+            categoryName: r.category_name,
+            isExtra: Boolean(r.is_extra),
+            paymentMethod: r.payment_method,
+            dayOfMonth: r.day_of_month,
+            lastGeneratedYm: r.last_generated_ym,
+            isActive: Boolean(r.is_active),
+          })),
+          groups: (grpData ?? []).map((g) => {
+            const isOwner = g.user_id === activeUser.id;
+            const rawMembers = (g.members ?? []) as { id: string; name: string; isSelf: boolean; emoji?: string }[];
+            const normalizedMembers = isOwner
+              ? rawMembers
+              : rawMembers.map((m) => ({
+                  ...m,
+                  isSelf: m.id === myAccessId,
+                }));
+            return {
+              id: g.id,
+              name: g.name,
+              isDirectPerson: Boolean(g.is_direct_person),
+              groupType: g.group_type ?? (g.is_direct_person ? 'person' : 'trip'),
+              avatarEmoji: g.avatar_emoji,
+              color: g.color,
+              members: normalizedMembers,
+              shareCode: g.share_code ?? null,
+              budgetLimit: g.budget_limit ? Number(g.budget_limit) : null,
+              tripStartDate: g.trip_start_date ?? null,
+              tripEndDate: g.trip_end_date ?? null,
+              ownerUserId: g.user_id,
+              createdAt: g.created_at,
+            };
+          }),
+          splitExpenses: (splitData ?? []).map((se) => ({
+            id: se.id,
+            groupId: se.group_id,
+            title: se.title,
+            amount: Number(se.amount),
+            expenseDate: se.expense_date,
+            categoryName: se.category_name,
+            paidByMemberId: se.paid_by_member_id,
+            splitType: se.split_type,
+            splits: se.splits ?? {},
+            isSettlement: Boolean(se.is_settlement),
+            receiptPath: se.receipt_path,
+            note: se.note ?? '',
+            createdAt: se.created_at,
+          })),
+          settings: profileData
+            ? {
+                ...prev.settings,
+                ...(profileData.preferences ?? {}),
+                displayName: profileData.display_name || prev.settings.displayName,
+                defaultMonthlyBudget: Number(
+                  profileData.monthly_budget ?? prev.settings.defaultMonthlyBudget
+                ),
+                includeExtraInBudget: Boolean(profileData.include_extra_in_budget),
+                themePreference: profileData.theme_preference || prev.settings.themePreference,
+                pinHash: profileData.pin_hash ?? prev.settings.pinHash,
+              }
+            : prev.settings,
+        }));
+        setSyncMessage('Cloud synced');
+      } catch (err) {
+        console.error(err);
+        setSyncMessage('Saved locally (sync pending)');
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [flushPendingQueue]
+  );
+
+  // Realtime listener for shared split groups & expenses
+  useEffect(() => {
+    if (!supabase || !user) return;
+    const channel = supabase
+      .channel('lekkachara_shared_splits')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'split_expenses' },
+        () => {
+          void fetchCloudData(user);
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'split_groups' },
+        () => {
+          void fetchCloudData(user);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  }, [user, fetchCloudData]);
 
   useEffect(() => {
     const onOnline = () => {
@@ -790,6 +878,7 @@ export function useExpenseStore() {
             ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
             ...(patch.color !== undefined ? { color: patch.color } : {}),
             ...(patch.isExtra !== undefined ? { is_extra: patch.isExtra } : {}),
+            ...(patch.monthlyCap !== undefined ? { monthly_cap: patch.monthlyCap } : {}),
           },
         },
         user
@@ -828,6 +917,7 @@ export function useExpenseStore() {
                 icon: deleted.icon,
                 color: deleted.color,
                 is_extra: deleted.isExtra,
+                monthly_cap: deleted.monthlyCap ?? null,
                 sort_order: deleted.sortOrder,
               },
             },
@@ -1029,11 +1119,14 @@ export function useExpenseStore() {
     return () => window.clearTimeout(timer);
   }, [snapshot.recurring, runDueRecurringNow]);
 
-  // --- Section 4: Split Groups & Split Expenses (100% separate from Personal Expenses) ---
+  // --- Section 4: Split Groups, Trips & Live Sharing ---
   const addGroup = useCallback(
     async (group: Omit<SplitGroup, 'id' | 'createdAt'>) => {
+      const shareCode = group.shareCode ?? makeShareCode();
       const created: SplitGroup = {
         ...group,
+        shareCode,
+        ownerUserId: user?.id ?? null,
         id: crypto.randomUUID(),
         createdAt: new Date().toISOString(),
       };
@@ -1047,9 +1140,14 @@ export function useExpenseStore() {
             user_id: user?.id,
             name: created.name,
             is_direct_person: created.isDirectPerson,
+            group_type: created.groupType,
             avatar_emoji: created.avatarEmoji,
             color: created.color,
             members: created.members,
+            share_code: created.shareCode,
+            budget_limit: created.budgetLimit ?? null,
+            trip_start_date: created.tripStartDate ?? null,
+            trip_end_date: created.tripEndDate ?? null,
           },
         },
         user
@@ -1074,9 +1172,14 @@ export function useExpenseStore() {
           payload: {
             ...(patch.name !== undefined ? { name: patch.name } : {}),
             ...(patch.isDirectPerson !== undefined ? { is_direct_person: patch.isDirectPerson } : {}),
+            ...(patch.groupType !== undefined ? { group_type: patch.groupType } : {}),
             ...(patch.avatarEmoji !== undefined ? { avatar_emoji: patch.avatarEmoji } : {}),
             ...(patch.color !== undefined ? { color: patch.color } : {}),
             ...(patch.members !== undefined ? { members: patch.members } : {}),
+            ...(patch.shareCode !== undefined ? { share_code: patch.shareCode } : {}),
+            ...(patch.budgetLimit !== undefined ? { budget_limit: patch.budgetLimit } : {}),
+            ...(patch.tripStartDate !== undefined ? { trip_start_date: patch.tripStartDate } : {}),
+            ...(patch.tripEndDate !== undefined ? { trip_end_date: patch.tripEndDate } : {}),
           },
         },
         user
@@ -1091,6 +1194,35 @@ export function useExpenseStore() {
       }
     },
     [snapshot.groups, user, runCloudOp, pushUndo]
+  );
+
+  const ensureGroupShareCode = useCallback(
+    async (groupId: string): Promise<string> => {
+      const existing = snapshot.groups.find((g) => g.id === groupId);
+      if (existing?.shareCode) return existing.shareCode;
+      const code = makeShareCode();
+      await updateGroup(groupId, { shareCode: code });
+      return code;
+    },
+    [snapshot.groups, updateGroup]
+  );
+
+  const joinSharedGroupByCode = useCallback(
+    async (code: string, displayName: string): Promise<{ ok: boolean; message: string; groupId?: string }> => {
+      if (!supabase || !user) {
+        return { ok: false, message: 'Sign in first (Sync button) to join a live shared group.' };
+      }
+      const { data, error } = await supabase.rpc('join_shared_group', {
+        p_share_code: code.trim().toUpperCase(),
+        p_display_name: displayName || snapshot.settings.displayName || 'Friend',
+      });
+      if (error) {
+        return { ok: false, message: error.message };
+      }
+      await fetchCloudData(user);
+      return { ok: true, message: 'Joined live shared group!', groupId: String(data) };
+    },
+    [user, snapshot.settings.displayName, fetchCloudData]
   );
 
   const deleteGroup = useCallback(
@@ -1120,9 +1252,12 @@ export function useExpenseStore() {
                 user_id: user?.id,
                 name: deletedGroup.name,
                 is_direct_person: deletedGroup.isDirectPerson,
+                group_type: deletedGroup.groupType,
                 avatar_emoji: deletedGroup.avatarEmoji,
                 color: deletedGroup.color,
                 members: deletedGroup.members,
+                share_code: deletedGroup.shareCode ?? makeShareCode(),
+                budget_limit: deletedGroup.budgetLimit ?? null,
               },
             },
             user
@@ -1309,30 +1444,62 @@ export function useExpenseStore() {
 
   const updateSettings = useCallback(
     async (patch: Partial<AppSettings>) => {
-      setSnapshot((prev) => ({
-        ...prev,
-        settings: { ...prev.settings, ...patch },
-      }));
+      let nextSettings: AppSettings = DEFAULT_SETTINGS;
+      setSnapshot((prev) => {
+        nextSettings = { ...prev.settings, ...patch };
+        return { ...prev, settings: nextSettings };
+      });
       if (supabase && user) {
         await supabase.from('profiles').upsert({
           id: user.id,
-          ...(patch.displayName !== undefined ? { display_name: patch.displayName } : {}),
-          ...(patch.defaultMonthlyBudget !== undefined
-            ? { monthly_budget: patch.defaultMonthlyBudget }
-            : {}),
-          ...(patch.includeExtraInBudget !== undefined
-            ? { include_extra_in_budget: patch.includeExtraInBudget }
-            : {}),
-          ...(patch.themePreference !== undefined
-            ? { theme_preference: patch.themePreference }
-            : {}),
-          ...(patch.pinHash !== undefined ? { pin_hash: patch.pinHash } : {}),
+          display_name: nextSettings.displayName,
+          monthly_budget: nextSettings.defaultMonthlyBudget,
+          include_extra_in_budget: nextSettings.includeExtraInBudget,
+          theme_preference: nextSettings.themePreference,
+          pin_hash: nextSettings.pinHash,
+          preferences: nextSettings,
           updated_at: new Date().toISOString(),
         });
       }
     },
     [user]
   );
+
+  const exportFullBackupJson = useCallback(() => {
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `LekkaChara_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [snapshot]);
+
+  const restoreFullBackupJson = useCallback(async (file: File) => {
+    const text = await file.text();
+    const parsed = JSON.parse(text) as Partial<LocalSnapshot>;
+    setSnapshot((prev) => ({
+      categories: parsed.categories?.length ? parsed.categories : prev.categories,
+      expenses: parsed.expenses ?? prev.expenses,
+      budgets: parsed.budgets ?? prev.budgets,
+      recurring: parsed.recurring ?? prev.recurring,
+      groups: parsed.groups ?? prev.groups,
+      splitExpenses: parsed.splitExpenses ?? prev.splitExpenses,
+      settings: { ...prev.settings, ...(parsed.settings ?? {}) },
+    }));
+  }, []);
+
+  const resetLocalData = useCallback(() => {
+    setSnapshot({
+      categories: DEFAULT_CATEGORIES,
+      expenses: [],
+      budgets: {},
+      recurring: [],
+      groups: [],
+      splitExpenses: [],
+      settings: DEFAULT_SETTINGS,
+    });
+  }, []);
 
   const signOut = useCallback(async () => {
     if (!supabase) return;
@@ -1371,10 +1538,15 @@ export function useExpenseStore() {
     runDueRecurringNow,
     addGroup,
     updateGroup,
+    ensureGroupShareCode,
+    joinSharedGroupByCode,
     deleteGroup,
     addSplitExpense,
     updateSplitExpense,
     deleteSplitExpense,
     updateSettings,
+    exportFullBackupJson,
+    restoreFullBackupJson,
+    resetLocalData,
   };
 }

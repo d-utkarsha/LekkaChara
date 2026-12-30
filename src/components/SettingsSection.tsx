@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   Cloud,
+  Database,
+  Download,
   Edit3,
   Eye,
   EyeOff,
@@ -10,14 +12,27 @@ import {
   Palette,
   Plus,
   RefreshCw,
+  Sliders,
   Smartphone,
   Trash2,
+  Upload,
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import { CUTE_EMOJIS, PASTEL_STYLES } from '../lib/constants';
+import {
+  ACCENT_PRESETS,
+  CATEGORY_EMOJIS,
+  PASTEL_STYLES,
+  PAYMENT_METHODS,
+} from '../lib/constants';
 import { sha256Hex } from '../lib/finance';
-import type { AppSettings, Category, PastelColorKey } from '../types';
+import type {
+  AccentPreset,
+  AppSettings,
+  Category,
+  PastelColorKey,
+  PaymentMethod,
+} from '../types';
 
 interface SettingsSectionProps {
   user: User | null;
@@ -33,6 +48,9 @@ interface SettingsSectionProps {
   onAddCategory: (cat: Omit<Category, 'id' | 'sortOrder'>) => Promise<void>;
   onUpdateCategory: (id: string, patch: Partial<Category>) => Promise<void>;
   onDeleteCategory: (id: string) => Promise<void>;
+  onExportBackup: () => void;
+  onRestoreBackup: (file: File) => Promise<void>;
+  onResetLocal: () => void;
 }
 
 export function SettingsSection({
@@ -49,15 +67,21 @@ export function SettingsSection({
   onAddCategory,
   onUpdateCategory,
   onDeleteCategory,
+  onExportBackup,
+  onRestoreBackup,
+  onResetLocal,
 }: SettingsSectionProps) {
   const [pinInput, setPinInput] = useState('');
   const [showPin, setShowPin] = useState(false);
 
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [catName, setCatName] = useState('');
-  const [catEmoji, setCatEmoji] = useState('🍜');
+  const [catEmoji, setCatEmoji] = useState('🍽️');
   const [catColor, setCatColor] = useState<PastelColorKey>('peach');
   const [catExtra, setCatExtra] = useState(false);
+
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [backupStatus, setBackupStatus] = useState<string | null>(null);
 
   const handleSetPin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,6 +119,18 @@ export function SettingsSection({
     setCatEmoji(cat.icon);
     setCatColor(cat.color);
     setCatExtra(cat.isExtra);
+  };
+
+  const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      await onRestoreBackup(file);
+      setBackupStatus('Backup restored cleanly!');
+    } catch {
+      setBackupStatus('Invalid backup JSON file.');
+    }
+    e.target.value = '';
   };
 
   return (
@@ -159,12 +195,145 @@ export function SettingsSection({
         </div>
       </div>
 
-      {/* Appearance, Privacy & PIN */}
+      {/* General & Preferences */}
+      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
+        <div className="flex items-center gap-2">
+          <Sliders className="w-4 h-4 text-[#5EA38C]" />
+          <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+            Profile, Budget Defaults & Format
+          </h3>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+              Your Display Name
+            </label>
+            <input
+              type="text"
+              value={settings.displayName}
+              onChange={(e) => void onUpdateSettings({ displayName: e.target.value })}
+              className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+              Default Monthly Budget (₹)
+            </label>
+            <input
+              type="number"
+              min="0"
+              value={settings.defaultMonthlyBudget}
+              onChange={(e) =>
+                void onUpdateSettings({ defaultMonthlyBudget: Number(e.target.value) || 0 })
+              }
+              className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+              Default Payment Mode
+            </label>
+            <select
+              value={settings.defaultPaymentMethod}
+              onChange={(e) =>
+                void onUpdateSettings({ defaultPaymentMethod: e.target.value as PaymentMethod })
+              }
+              className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium outline-none"
+            >
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+              Budget Warning Alert At
+            </label>
+            <select
+              value={settings.warningThresholdPct}
+              onChange={(e) =>
+                void onUpdateSettings({
+                  warningThresholdPct: Number(e.target.value) as 70 | 80 | 90,
+                })
+              }
+              className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium outline-none"
+            >
+              <option value={70}>70% used (Early nudge)</option>
+              <option value={80}>80% used (Recommended)</option>
+              <option value={90}>90% used (Late warning)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+              Calendar Week Starts On
+            </label>
+            <select
+              value={settings.weekStartsOn}
+              onChange={(e) =>
+                void onUpdateSettings({ weekStartsOn: e.target.value as 'sunday' | 'monday' })
+              }
+              className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium outline-none"
+            >
+              <option value="sunday">Sunday</option>
+              <option value="monday">Monday</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+              Date Display Format
+            </label>
+            <select
+              value={settings.dateFormat}
+              onChange={(e) =>
+                void onUpdateSettings({
+                  dateFormat: e.target.value as 'DD/MM/YYYY' | 'YYYY-MM-DD',
+                })
+              }
+              className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium outline-none"
+            >
+              <option value="DD/MM/YYYY">30 Dec 2026 (Indian)</option>
+              <option value="YYYY-MM-DD">2026-12-30 (ISO)</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
+            <span className="text-xs font-medium">Show Paise / Decimals (.00)</span>
+            <input
+              type="checkbox"
+              checked={settings.showDecimals}
+              onChange={(e) => void onUpdateSettings({ showDecimals: e.target.checked })}
+              className="accent-[#5EA38C] w-4 h-4"
+            />
+          </label>
+
+          <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
+            <span className="text-xs font-medium">Compact Expense Rows</span>
+            <input
+              type="checkbox"
+              checked={settings.compactList}
+              onChange={(e) => void onUpdateSettings({ compactList: e.target.checked })}
+              className="accent-[#5EA38C] w-4 h-4"
+            />
+          </label>
+        </div>
+      </div>
+
+      {/* Appearance, Accent, Privacy & PIN */}
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
         <div className="flex items-center gap-2">
           <Lock className="w-4 h-4 text-[#9B89D9]" />
           <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
-            Appearance, Privacy & App PIN
+            Theme, Colour Palette, Privacy & PIN
           </h3>
         </div>
 
@@ -173,7 +342,7 @@ export function SettingsSection({
             <button
               key={t}
               type="button"
-              onClick={() => onUpdateSettings({ themePreference: t })}
+              onClick={() => void onUpdateSettings({ themePreference: t })}
               className={`py-2 rounded-2xl text-xs font-semibold capitalize transition ${
                 settings.themePreference === t
                   ? 'bg-[#171C26] text-white dark:bg-white dark:text-[#171C26]'
@@ -183,6 +352,33 @@ export function SettingsSection({
               {t} Theme
             </button>
           ))}
+        </div>
+
+        <div>
+          <span className="block text-[11px] font-semibold text-[#647084] mb-1.5">
+            Accent Colour Mood
+          </span>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {(Object.keys(ACCENT_PRESETS) as AccentPreset[]).map((key) => {
+              const p = ACCENT_PRESETS[key];
+              const active = settings.accentPreset === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => void onUpdateSettings({ accentPreset: key })}
+                  className={`py-2 px-3 rounded-2xl text-xs font-semibold flex items-center gap-2 transition ${
+                    active
+                      ? 'ring-2 ring-[#171C26] dark:ring-white bg-[#F5F7FC] dark:bg-[#1F2636]'
+                      : 'bg-[#F5F7FC] dark:bg-[#1F2636] opacity-80'
+                  }`}
+                >
+                  <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: p.primary }} />
+                  <span>{p.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
@@ -197,7 +393,7 @@ export function SettingsSection({
           <input
             type="checkbox"
             checked={settings.hideAmounts}
-            onChange={(e) => onUpdateSettings({ hideAmounts: e.target.checked })}
+            onChange={(e) => void onUpdateSettings({ hideAmounts: e.target.checked })}
             className="accent-[#5EA38C] w-4 h-4"
           />
         </label>
@@ -205,11 +401,11 @@ export function SettingsSection({
         {settings.pinHash ? (
           <div className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B]">
             <span className="text-xs font-semibold text-[#2D755C] dark:text-[#84D1B5]">
-              4-Digit PIN Lock Enabled 🔒
+              4-Digit PIN Lock Enabled
             </span>
             <button
               type="button"
-              onClick={() => onUpdateSettings({ pinHash: null })}
+              onClick={() => void onUpdateSettings({ pinHash: null })}
               className="text-xs font-semibold text-rose-500"
             >
               Remove PIN
@@ -247,7 +443,7 @@ export function SettingsSection({
         )}
       </div>
 
-      {/* Custom Category Studio (Create + Edit) */}
+      {/* Custom Category Studio */}
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -276,7 +472,7 @@ export function SettingsSection({
               type="text"
               value={catName}
               onChange={(e) => setCatName(e.target.value)}
-              placeholder={editingCatId ? 'Edit category name' : 'New category (e.g. Coffee, Pet)'}
+              placeholder={editingCatId ? 'Edit category name' : 'New category (e.g. Coffee, Petrol)'}
               className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#161B26] text-xs outline-none"
             />
             <button
@@ -288,7 +484,7 @@ export function SettingsSection({
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {CUTE_EMOJIS.map((em) => (
+            {CATEGORY_EMOJIS.map((em) => (
               <button
                 key={em}
                 type="button"
@@ -359,6 +555,57 @@ export function SettingsSection({
             );
           })}
         </div>
+      </div>
+
+      {/* Data Backup & Reset */}
+      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-3">
+        <div className="flex items-center gap-2">
+          <Database className="w-4 h-4 text-[#6E9FE0]" />
+          <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+            Backup, Restore & Reset
+          </h3>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={onExportBackup}
+            className="py-2.5 px-3 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold flex items-center justify-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5" /> Backup JSON
+          </button>
+
+          <label className="py-2.5 px-3 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B] text-[#2D755C] dark:text-[#84D1B5] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
+            <Upload className="w-3.5 h-3.5" /> Restore JSON
+            <input type="file" accept=".json" onChange={handleRestoreFile} className="hidden" />
+          </label>
+
+          {!confirmReset ? (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              className="py-2.5 px-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-500 text-xs font-semibold"
+            >
+              Reset Local Cache
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                onResetLocal();
+                setConfirmReset(false);
+                setBackupStatus('Local data reset cleanly.');
+              }}
+              className="py-2.5 px-3 rounded-2xl bg-rose-600 text-white text-xs font-semibold"
+            >
+              Confirm Reset?
+            </button>
+          )}
+        </div>
+
+        {backupStatus && (
+          <p className="text-xs text-[#2D755C] dark:text-[#84D1B5]">{backupStatus}</p>
+        )}
       </div>
 
       {/* PWA + BHIM Guide */}

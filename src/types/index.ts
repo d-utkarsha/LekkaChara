@@ -10,12 +10,14 @@ export type PastelColorKey =
   | 'rose'
   | 'slate';
 
-export type PaymentMethod = 'UPI' | 'BHIM UPI' | 'Cash' | 'Card' | 'NetBanking';
+export type PaymentMethod = 'BHIM UPI' | 'UPI' | 'Cash' | 'Card' | 'NetBanking';
+
+export type AccentPreset = 'sage' | 'sky' | 'lavender' | 'peach';
 
 export interface Category {
   id: string;
   name: string;
-  icon: string; // Emoji or short cute icon
+  icon: string;
   color: PastelColorKey;
   isExtra: boolean;
   monthlyCap?: number | null;
@@ -33,8 +35,7 @@ export interface Expense {
   note: string;
   tags: string[];
   receiptPath?: string | null;
-  receiptDataUrl?: string | null; // Local preview/fallback
-  sourceGroupExpenseId?: string | null;
+  receiptDataUrl?: string | null;
   createdAt: string;
 }
 
@@ -64,14 +65,21 @@ export interface SplitMember {
 }
 
 export type SplitType = 'equal' | 'exact' | 'percent' | 'full_other';
+export type GroupKind = 'person' | 'trip' | 'group';
 
 export interface SplitGroup {
   id: string;
   name: string;
   isDirectPerson: boolean;
+  groupType: GroupKind;
   avatarEmoji: string;
   color: PastelColorKey;
   members: SplitMember[];
+  shareCode?: string | null;
+  budgetLimit?: number | null;
+  tripStartDate?: string | null;
+  tripEndDate?: string | null;
+  ownerUserId?: string | null;
   createdAt: string;
 }
 
@@ -84,9 +92,8 @@ export interface SplitExpense {
   categoryName: string;
   paidByMemberId: string;
   splitType: SplitType;
-  splits: Record<string, number>; // memberId -> owed share amount in ₹
+  splits: Record<string, number>;
   isSettlement: boolean;
-  syncedPersonalExpenseId?: string | null;
   receiptPath?: string | null;
   receiptDataUrl?: string | null;
   note: string;
@@ -97,6 +104,13 @@ export interface AppSettings {
   displayName: string;
   defaultMonthlyBudget: number;
   includeExtraInBudget: boolean;
+  defaultPaymentMethod: PaymentMethod;
+  weekStartsOn: 'sunday' | 'monday';
+  dateFormat: 'DD/MM/YYYY' | 'YYYY-MM-DD';
+  showDecimals: boolean;
+  warningThresholdPct: 70 | 80 | 90;
+  compactList: boolean;
+  accentPreset: AccentPreset;
   themePreference: 'light' | 'dark' | 'system';
   hideAmounts: boolean;
   pinHash: string | null;

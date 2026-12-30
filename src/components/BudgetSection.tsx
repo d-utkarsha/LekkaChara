@@ -2,7 +2,15 @@ import { useMemo, useState } from 'react';
 import { Edit3, Flame, Plus, Repeat, ShieldAlert, Trash2 } from 'lucide-react';
 import { PAYMENT_METHODS } from '../lib/constants';
 import { computeMonthBudgetStats, formatINR, parseYearMonth } from '../lib/finance';
-import type { Category, Expense, MonthlyBudget, PaymentMethod, RecurringExpense } from '../types';
+import type {
+  AppSettings,
+  Category,
+  Expense,
+  MonthlyBudget,
+  PaymentMethod,
+  RecurringExpense,
+} from '../types';
+import { ExportBar } from './ExportBar';
 import { MonthYearPicker } from './MonthYearPicker';
 
 interface BudgetSectionProps {
@@ -18,7 +26,7 @@ interface BudgetSectionProps {
   onToggleRecurring: (id: string) => Promise<void>;
   onDeleteRecurring: (id: string) => Promise<void>;
   onRunRecurringNow: () => Promise<number>;
-  hideAmounts: boolean;
+  settings: AppSettings;
 }
 
 export function BudgetSection({
@@ -34,7 +42,7 @@ export function BudgetSection({
   onToggleRecurring,
   onDeleteRecurring,
   onRunRecurringNow,
-  hideAmounts,
+  settings,
 }: BudgetSectionProps) {
   const [editingBudget, setEditingBudget] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState(String(budgetConfig.budgetAmount));
@@ -45,8 +53,11 @@ export function BudgetSection({
   const [recAmount, setRecAmount] = useState('');
   const [recCategory, setRecCategory] = useState(categories[0]?.name ?? 'Bills');
   const [recDay, setRecDay] = useState('1');
-  const [recMethod, setRecMethod] = useState<PaymentMethod | string>('BHIM UPI');
+  const [recMethod, setRecMethod] = useState<PaymentMethod | string>(settings.defaultPaymentMethod);
   const [recMsg, setRecMsg] = useState<string | null>(null);
+
+  const decimals = settings.showDecimals ? 2 : 0;
+  const hideAmounts = settings.hideAmounts;
 
   const stats = useMemo(
     () => computeMonthBudgetStats(expenses, selectedYM, budgetConfig),
@@ -58,7 +69,11 @@ export function BudgetSection({
   const ringCirc = 2 * Math.PI * ringRadius;
   const ringOffset = ringCirc - (stats.progressPct / 100) * ringCirc;
   const ringColor =
-    stats.amountLeft < 0 ? '#E27D9E' : stats.progressPct >= 80 ? '#E5A93C' : '#5EA38C';
+    stats.amountLeft < 0
+      ? '#E27D9E'
+      : stats.progressPct >= settings.warningThresholdPct
+      ? '#E5A93C'
+      : '#5EA38C';
 
   const handleSaveBudget = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,7 +93,7 @@ export function BudgetSection({
     setRecAmount('');
     setRecCategory(categories[0]?.name ?? 'Bills');
     setRecDay('1');
-    setRecMethod('BHIM UPI');
+    setRecMethod(settings.defaultPaymentMethod);
     setRecOpen(true);
   };
 
@@ -179,7 +194,7 @@ export function BudgetSection({
                     stats.amountLeft < 0 ? 'text-rose-500' : 'text-[#171C26] dark:text-white'
                   }`}
                 >
-                  {formatINR(stats.amountLeft, hideAmounts)}
+                  {formatINR(stats.amountLeft, hideAmounts, decimals)}
                 </p>
               </div>
 
@@ -216,7 +231,7 @@ export function BudgetSection({
                 <span className="text-[#647084] dark:text-[#9AA5B8]">
                   Budget ({stats.daysInMonth} days):{' '}
                   <strong className="text-[#171C26] dark:text-white">
-                    {formatINR(stats.budgetAmount, hideAmounts)}
+                    {formatINR(stats.budgetAmount, hideAmounts, decimals)}
                   </strong>
                 </span>
                 <button
@@ -234,7 +249,7 @@ export function BudgetSection({
 
             <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-white/80 dark:bg-[#1F2636] cursor-pointer">
               <span className="text-xs text-[#647084] dark:text-[#9AA5B8]">
-                Include Extra Expenses ({formatINR(stats.extraSpent, hideAmounts)}) in budget
+                Include Extra Expenses ({formatINR(stats.extraSpent, hideAmounts, decimals)}) in budget
               </span>
               <input
                 type="checkbox"
@@ -248,7 +263,7 @@ export function BudgetSection({
           </div>
         </div>
 
-        {stats.progressPct >= 80 && (
+        {stats.progressPct >= settings.warningThresholdPct && (
           <div
             className={`mt-4 px-3.5 py-2.5 rounded-2xl flex items-center gap-2 text-xs font-medium ${
               stats.amountLeft < 0
@@ -259,11 +274,24 @@ export function BudgetSection({
             <ShieldAlert className="w-4 h-4 shrink-0" />
             <span>
               {stats.amountLeft < 0
-                ? `Over monthly budget by ${formatINR(Math.abs(stats.amountLeft), hideAmounts)}.`
+                ? `Over monthly budget by ${formatINR(Math.abs(stats.amountLeft), hideAmounts, decimals)}.`
                 : `Heads up — you've used ${Math.round(stats.progressPct)}% of this month's budget.`}
             </span>
           </div>
         )}
+      </div>
+
+      {/* Export Bar right in Section 2 */}
+      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 shadow-xs border border-black/5 dark:border-white/5">
+        <p className="text-xs font-semibold text-[#647084] dark:text-[#9AA5B8] mb-2.5">
+          Export {label} Budget Statement
+        </p>
+        <ExportBar
+          expenses={expenses}
+          yearMonth={selectedYM}
+          budgetConfig={budgetConfig}
+          ownerName={settings.displayName}
+        />
       </div>
 
       {/* 4 Colorful Bento Metric Cards */}
@@ -273,7 +301,7 @@ export function BudgetSection({
             Max Allowed / Day
           </span>
           <p className="font-display text-2xl font-bold tabular-nums text-[#171C26] dark:text-white mt-1">
-            {formatINR(stats.maxAllowedPerDay, hideAmounts)}
+            {formatINR(stats.maxAllowedPerDay, hideAmounts, decimals)}
           </p>
           <p className="text-[11px] text-[#2D755C]/80 dark:text-[#84D1B5]/80 mt-1">
             Across {stats.daysRemaining} remaining day{stats.daysRemaining === 1 ? '' : 's'}
@@ -285,7 +313,7 @@ export function BudgetSection({
             Daily Average
           </span>
           <p className="font-display text-2xl font-bold tabular-nums text-[#171C26] dark:text-white mt-1">
-            {formatINR(stats.dailyAverage, hideAmounts)}
+            {formatINR(stats.dailyAverage, hideAmounts, decimals)}
           </p>
           <p className="text-[11px] text-[#2E64AD]/80 dark:text-[#8FC0FF]/80 mt-1">
             Over {stats.daysElapsed} elapsed day{stats.daysElapsed === 1 ? '' : 's'}
@@ -297,10 +325,10 @@ export function BudgetSection({
             Spent This Month
           </span>
           <p className="font-display text-xl font-bold tabular-nums text-[#171C26] dark:text-white mt-1">
-            {formatINR(stats.trackedSpent, hideAmounts)}
+            {formatINR(stats.trackedSpent, hideAmounts, decimals)}
           </p>
           <p className="text-[11px] text-[#6248B5]/80 dark:text-[#C5B6FF]/80 mt-1">
-            Ideal pace: {formatINR(stats.initialDailyTarget, hideAmounts)}/day
+            Ideal pace: {formatINR(stats.initialDailyTarget, hideAmounts, decimals)}/day
           </p>
         </div>
 
@@ -309,11 +337,11 @@ export function BudgetSection({
             Today’s Spend
           </span>
           <p className="font-display text-xl font-bold tabular-nums text-[#171C26] dark:text-white mt-1">
-            {formatINR(stats.todaySpent, hideAmounts)}
+            {formatINR(stats.todaySpent, hideAmounts, decimals)}
           </p>
           <p className="text-[11px] text-[#B8572A]/85 dark:text-[#FFB08A]/85 font-medium mt-1">
             {stats.todaySpent <= stats.maxAllowedPerDay
-              ? 'Within safe limit ✨'
+              ? 'Within safe limit'
               : 'Above today’s allowance'}
           </p>
         </div>
@@ -434,7 +462,7 @@ export function BudgetSection({
 
         {recurring.length === 0 ? (
           <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
-            No recurring expenses yet. Add monthly items like Wi-Fi, Spotify, or rent.
+            No recurring expenses yet. Add monthly items like Wi-Fi, mobile recharge, or rent.
           </p>
         ) : (
           <div className="divide-y divide-black/5 dark:divide-white/5">
@@ -448,7 +476,7 @@ export function BudgetSection({
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-sm font-bold tabular-nums text-[#171C26] dark:text-white mr-1">
-                    {formatINR(r.amount, hideAmounts)}
+                    {formatINR(r.amount, hideAmounts, decimals)}
                   </span>
                   <button
                     type="button"

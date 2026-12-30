@@ -152,7 +152,8 @@ describe('1-on-1 & Group Split ledger math', () => {
     id: 'g1',
     name: 'Riya',
     isDirectPerson: true,
-    avatarEmoji: '🦊',
+    groupType: 'person',
+    avatarEmoji: '🧑',
     color: 'lavender',
     members: [
       { id: 'me', name: 'You', isSelf: true },
@@ -235,6 +236,7 @@ describe('1-on-1 & Group Split ledger math', () => {
       id: 'g2',
       name: 'Trip',
       isDirectPerson: false,
+      groupType: 'trip',
       avatarEmoji: '✈️',
       color: 'sky',
       members: [

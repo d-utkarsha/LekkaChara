@@ -9,6 +9,7 @@ interface QuickAddModalProps {
   open: boolean;
   onClose: () => void;
   categories: Category[];
+  defaultPaymentMethod?: PaymentMethod;
   editingExpense?: Expense | null;
   prefill?: Partial<Omit<Expense, 'id' | 'createdAt'>> | null;
   onSave: (data: Omit<Expense, 'id' | 'createdAt'>, editId?: string) => Promise<void>;
@@ -24,6 +25,7 @@ export function QuickAddModal(props: QuickAddModalProps) {
 function QuickAddForm({
   onClose,
   categories,
+  defaultPaymentMethod = 'BHIM UPI',
   editingExpense,
   prefill,
   onSave,
@@ -42,7 +44,7 @@ function QuickAddForm({
     () => editingExpense?.expenseDate ?? prefill?.expenseDate ?? toISODate(new Date())
   );
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | string>(
-    () => editingExpense?.paymentMethod ?? prefill?.paymentMethod ?? 'BHIM UPI'
+    () => editingExpense?.paymentMethod ?? prefill?.paymentMethod ?? defaultPaymentMethod
   );
   const [note, setNote] = useState(() => editingExpense?.note ?? prefill?.note ?? '');
   const [tagsText, setTagsText] = useState(
@@ -207,7 +209,7 @@ function QuickAddForm({
                   : 'bg-white dark:bg-[#171A23] text-[#687385] border-black/5 dark:border-white/10'
               }`}
             >
-              {isExtra ? '✨ Extra Expense' : '🌿 Daily Expense'}
+              {isExtra ? '💼 Extra Expense' : '📅 Daily Expense'}
             </button>
           </div>
 

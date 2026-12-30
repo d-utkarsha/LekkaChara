@@ -24,7 +24,7 @@ import { QuickAddModal } from './components/QuickAddModal';
 import { SettingsSection } from './components/SettingsSection';
 import { SplitsSection } from './components/SplitsSection';
 import { useExpenseStore } from './hooks/useExpenseStore';
-import { APP_NAME, APP_TAGLINE } from './lib/constants';
+import { ACCENT_PRESETS, APP_NAME, APP_TAGLINE } from './lib/constants';
 import { toYearMonth } from './lib/finance';
 import type { Expense, SectionTab } from './types';
 
@@ -40,9 +40,18 @@ function readInitialQuickAdd(): Partial<Omit<Expense, 'id' | 'createdAt'>> | nul
   };
 }
 
+function readInitialJoinCode(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('join');
+  return code ? code.trim().toUpperCase() : null;
+}
+
 export function App() {
   const store = useExpenseStore();
-  const [activeTab, setActiveTab] = useState<SectionTab>('expenses');
+  const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(() => readInitialJoinCode());
+  const [activeTab, setActiveTab] = useState<SectionTab>(() =>
+    readInitialJoinCode() ? 'splits' : 'expenses'
+  );
   const [selectedYM, setSelectedYM] = useState<string>(() => toYearMonth(new Date()));
   const [prefill, setPrefill] = useState<Partial<Omit<Expense, 'id' | 'createdAt'>> | null>(
     () => readInitialQuickAdd()
@@ -51,6 +60,7 @@ export function App() {
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
+  const [joinBanner, setJoinBanner] = useState<string | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -72,14 +82,32 @@ export function App() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('add') === '1') {
+    if (params.get('add') === '1' || params.get('join')) {
       window.history.replaceState({}, '', window.location.pathname);
     }
   }, []);
 
-  const { undoToast, dismissUndoToast } = store;
+  // Auto-join shared split group if user opens ?join=CODE and is signed in
+  const { user, joinSharedGroupByCode, settings, undoToast, dismissUndoToast } = store;
+  useEffect(() => {
+    if (!pendingJoinCode) return;
+    if (!user) {
+      const t = window.setTimeout(() => {
+        setAuthOpen(true);
+        setJoinBanner(`Sign in to join shared invite code ${pendingJoinCode}.`);
+      }, 0);
+      return () => window.clearTimeout(t);
+    }
+    const code = pendingJoinCode;
+    const t = window.setTimeout(() => {
+      setPendingJoinCode(null);
+      void joinSharedGroupByCode(code, settings.displayName).then((res) => {
+        setJoinBanner(res.message);
+      });
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [pendingJoinCode, user, joinSharedGroupByCode, settings.displayName]);
 
-  // Auto-dismiss Undo Toast after 7 seconds
   useEffect(() => {
     if (!undoToast) return;
     const id = window.setTimeout(() => dismissUndoToast(), 7000);
@@ -91,6 +119,7 @@ export function App() {
   }
 
   const budgetConfig = store.getMonthBudget(selectedYM);
+  const accent = ACCENT_PRESETS[store.settings.accentPreset] ?? ACCENT_PRESETS.sage;
   const isDarkActive =
     store.settings.themePreference === 'dark' ||
     (store.settings.themePreference === 'system' &&
@@ -105,7 +134,7 @@ export function App() {
     { id: 'expenses', label: 'Expenses', icon: Wallet },
     { id: 'budget', label: 'Budget', icon: Gauge },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-    { id: 'splits', label: 'Split', icon: Users },
+    { id: 'splits', label: 'Splits', icon: Users },
   ];
 
   const openNewAdd = (data?: Partial<Omit<Expense, 'id' | 'createdAt'>>) => {
@@ -141,7 +170,8 @@ export function App() {
           <button
             type="button"
             onClick={() => openNewAdd()}
-            className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#5EA38C] to-[#6E9FE0] hover:opacity-95 text-white text-sm font-semibold shadow-sm flex items-center justify-center gap-2 transition"
+            style={{ backgroundColor: accent.primary }}
+            className="w-full py-3 px-4 rounded-2xl hover:opacity-95 text-white text-sm font-semibold shadow-sm flex items-center justify-center gap-2 transition"
           >
             <Plus className="w-4 h-4" /> Add Expense
           </button>
@@ -176,7 +206,7 @@ export function App() {
               }`}
             >
               <Settings className="w-4 h-4" />
-              <span>Studio & Sync</span>
+              <span>Settings</span>
             </button>
           </nav>
         </div>
@@ -299,7 +329,7 @@ export function App() {
                   ? 'bg-[#EFEAFF] text-[#6248B5] dark:bg-[#2B2542] dark:text-[#C5B6FF]'
                   : 'bg-white dark:bg-[#161B26] text-[#647084]'
               }`}
-              title="Settings & Category Studio"
+              title="Settings"
             >
               <Settings className="w-4 h-4" />
             </button>
@@ -307,6 +337,15 @@ export function App() {
         </header>
 
         <main className="flex-1 w-full max-w-4xl mx-auto px-4 pt-4 pb-28 md:py-7 md:px-8">
+          {joinBanner && (
+            <div className="mb-4 px-4 py-2.5 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold flex items-center justify-between">
+              <span>{joinBanner}</span>
+              <button type="button" onClick={() => setJoinBanner(null)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {activeTab === 'expenses' && (
             <ExpensesSection
               expenses={store.expenses}
@@ -314,7 +353,7 @@ export function App() {
               selectedYM={selectedYM}
               onChangeYM={setSelectedYM}
               budgetConfig={budgetConfig}
-              hideAmounts={store.settings.hideAmounts}
+              settings={store.settings}
               onOpenAdd={openNewAdd}
               onEdit={(exp) => {
                 setEditingExpense(exp);
@@ -340,7 +379,7 @@ export function App() {
               onToggleRecurring={store.toggleRecurring}
               onDeleteRecurring={store.deleteRecurring}
               onRunRecurringNow={() => store.runDueRecurringNow(true)}
-              hideAmounts={store.settings.hideAmounts}
+              settings={store.settings}
             />
           )}
 
@@ -351,7 +390,7 @@ export function App() {
               selectedYM={selectedYM}
               onChangeYM={setSelectedYM}
               budgetConfig={budgetConfig}
-              hideAmounts={store.settings.hideAmounts}
+              settings={store.settings}
               onBulkImport={store.bulkAddExpenses}
             />
           )}
@@ -361,10 +400,15 @@ export function App() {
               groups={store.groups}
               splitExpenses={store.splitExpenses}
               categories={store.categories}
-              hideAmounts={store.settings.hideAmounts}
+              settings={store.settings}
+              isSignedIn={Boolean(store.user)}
               onAddGroup={store.addGroup}
               onUpdateGroup={store.updateGroup}
               onDeleteGroup={store.deleteGroup}
+              onEnsureShareCode={store.ensureGroupShareCode}
+              onJoinByCode={(code) =>
+                store.joinSharedGroupByCode(code, store.settings.displayName)
+              }
               onAddSplitExpense={store.addSplitExpense}
               onUpdateSplitExpense={store.updateSplitExpense}
               onDeleteSplitExpense={store.deleteSplitExpense}
@@ -387,6 +431,9 @@ export function App() {
               onAddCategory={store.addCategory}
               onUpdateCategory={store.updateCategory}
               onDeleteCategory={store.deleteCategory}
+              onExportBackup={store.exportFullBackupJson}
+              onRestoreBackup={store.restoreFullBackupJson}
+              onResetLocal={store.resetLocalData}
             />
           )}
         </main>
@@ -440,7 +487,8 @@ export function App() {
             <button
               type="button"
               onClick={() => openNewAdd()}
-              className="-mt-6 w-13 h-13 rounded-full bg-gradient-to-tr from-[#5EA38C] to-[#6E9FE0] text-white shadow-lg shadow-[#5EA38C]/35 flex items-center justify-center active:scale-95 transition"
+              style={{ backgroundColor: accent.primary }}
+              className="-mt-6 w-13 h-13 rounded-full text-white shadow-lg flex items-center justify-center active:scale-95 transition"
               aria-label="Quick add expense"
             >
               <Plus className="w-6 h-6" />
@@ -471,6 +519,7 @@ export function App() {
         open={quickAddOpen}
         onClose={() => setQuickAddOpen(false)}
         categories={store.categories}
+        defaultPaymentMethod={store.settings.defaultPaymentMethod}
         editingExpense={editingExpense}
         prefill={prefill}
         onSave={handleSaveExpense}
