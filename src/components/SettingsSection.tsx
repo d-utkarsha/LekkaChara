@@ -1,0 +1,383 @@
+import { useState } from 'react';
+import type { User } from '@supabase/supabase-js';
+import {
+  Cloud,
+  Edit3,
+  Eye,
+  EyeOff,
+  Lock,
+  LogOut,
+  Palette,
+  Plus,
+  RefreshCw,
+  Smartphone,
+  Trash2,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
+import { CUTE_EMOJIS, PASTEL_STYLES } from '../lib/constants';
+import { sha256Hex } from '../lib/finance';
+import type { AppSettings, Category, PastelColorKey } from '../types';
+
+interface SettingsSectionProps {
+  user: User | null;
+  syncing: boolean;
+  isOnline: boolean;
+  syncMessage: string;
+  onOpenAuth: () => void;
+  onRefreshCloud: () => Promise<void>;
+  onSignOut: () => Promise<void>;
+  settings: AppSettings;
+  onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  categories: Category[];
+  onAddCategory: (cat: Omit<Category, 'id' | 'sortOrder'>) => Promise<void>;
+  onUpdateCategory: (id: string, patch: Partial<Category>) => Promise<void>;
+  onDeleteCategory: (id: string) => Promise<void>;
+}
+
+export function SettingsSection({
+  user,
+  syncing,
+  isOnline,
+  syncMessage,
+  onOpenAuth,
+  onRefreshCloud,
+  onSignOut,
+  settings,
+  onUpdateSettings,
+  categories,
+  onAddCategory,
+  onUpdateCategory,
+  onDeleteCategory,
+}: SettingsSectionProps) {
+  const [pinInput, setPinInput] = useState('');
+  const [showPin, setShowPin] = useState(false);
+
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [catName, setCatName] = useState('');
+  const [catEmoji, setCatEmoji] = useState('🍜');
+  const [catColor, setCatColor] = useState<PastelColorKey>('peach');
+  const [catExtra, setCatExtra] = useState(false);
+
+  const handleSetPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{4}$/.test(pinInput)) return;
+    const hash = await sha256Hex(pinInput);
+    await onUpdateSettings({ pinHash: hash });
+    setPinInput('');
+  };
+
+  const handleSaveCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!catName.trim()) return;
+    if (editingCatId) {
+      await onUpdateCategory(editingCatId, {
+        name: catName.trim(),
+        icon: catEmoji,
+        color: catColor,
+        isExtra: catExtra,
+      });
+      setEditingCatId(null);
+    } else {
+      await onAddCategory({
+        name: catName.trim(),
+        icon: catEmoji,
+        color: catColor,
+        isExtra: catExtra,
+      });
+    }
+    setCatName('');
+  };
+
+  const startEditCategory = (cat: Category) => {
+    setEditingCatId(cat.id);
+    setCatName(cat.name);
+    setCatEmoji(cat.icon);
+    setCatColor(cat.color);
+    setCatExtra(cat.isExtra);
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Cloud Sync Card */}
+      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B] text-[#5EA38C] flex items-center justify-center">
+              <Cloud className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+                  {user ? 'Cloud Sync Active' : 'Local Mode (Sign in to Sync)'}
+                </h3>
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                    isOnline
+                      ? 'bg-[#E6F4EE] text-[#2D755C] dark:bg-[#1E332B] dark:text-[#84D1B5]'
+                      : 'bg-[#FFF5DF] text-[#A66E12] dark:bg-[#382F1B] dark:text-[#F5CC7A]'
+                  }`}
+                >
+                  {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+                  {isOnline ? 'Online' : 'Offline'}
+                </span>
+              </div>
+              <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
+                {user ? `${user.email} • ${syncMessage}` : syncMessage}
+              </p>
+            </div>
+          </div>
+
+          {user ? (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onRefreshCloud}
+                disabled={syncing}
+                className="p-2 rounded-xl bg-[#F5F7FC] dark:bg-[#1F2636] text-[#647084]"
+                title="Refresh cloud sync"
+              >
+                <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+              </button>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-500 text-xs font-semibold flex items-center gap-1"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Sign Out
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="px-4 py-2 rounded-2xl bg-[#5EA38C] text-white text-xs font-semibold"
+            >
+              Sign In / Sync
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Appearance, Privacy & PIN */}
+      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
+        <div className="flex items-center gap-2">
+          <Lock className="w-4 h-4 text-[#9B89D9]" />
+          <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+            Appearance, Privacy & App PIN
+          </h3>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          {(['light', 'dark', 'system'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => onUpdateSettings({ themePreference: t })}
+              className={`py-2 rounded-2xl text-xs font-semibold capitalize transition ${
+                settings.themePreference === t
+                  ? 'bg-[#171C26] text-white dark:bg-white dark:text-[#171C26]'
+                  : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#647084]'
+              }`}
+            >
+              {t} Theme
+            </button>
+          ))}
+        </div>
+
+        <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
+          <div className="flex items-center gap-2 text-xs font-medium">
+            {settings.hideAmounts ? (
+              <EyeOff className="w-4 h-4 text-[#5EA38C]" />
+            ) : (
+              <Eye className="w-4 h-4 text-[#5EA38C]" />
+            )}
+            <span>Hide ₹ Amounts (Privacy Mode)</span>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.hideAmounts}
+            onChange={(e) => onUpdateSettings({ hideAmounts: e.target.checked })}
+            className="accent-[#5EA38C] w-4 h-4"
+          />
+        </label>
+
+        {settings.pinHash ? (
+          <div className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B]">
+            <span className="text-xs font-semibold text-[#2D755C] dark:text-[#84D1B5]">
+              4-Digit PIN Lock Enabled 🔒
+            </span>
+            <button
+              type="button"
+              onClick={() => onUpdateSettings({ pinHash: null })}
+              className="text-xs font-semibold text-rose-500"
+            >
+              Remove PIN
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleSetPin} className="flex gap-2">
+            <div className="relative flex-1">
+              <input
+                type={showPin ? 'text' : 'password'}
+                maxLength={4}
+                pattern="\d{4}"
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="Set 4-digit PIN"
+                className="w-full px-3.5 pr-9 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPin((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#647084]"
+                aria-label={showPin ? 'Hide PIN' : 'Show PIN'}
+              >
+                {showPin ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+            <button
+              type="submit"
+              disabled={pinInput.length !== 4}
+              className="px-4 py-2 rounded-2xl bg-[#9B89D9] text-white text-xs font-semibold disabled:opacity-50"
+            >
+              Lock App
+            </button>
+          </form>
+        )}
+      </div>
+
+      {/* Custom Category Studio (Create + Edit) */}
+      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Palette className="w-4 h-4 text-[#F4976C]" />
+            <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+              Custom Category Studio
+            </h3>
+          </div>
+          {editingCatId && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingCatId(null);
+                setCatName('');
+              }}
+              className="text-xs text-[#647084]"
+            >
+              Cancel Edit
+            </button>
+          )}
+        </div>
+
+        <form onSubmit={handleSaveCategory} className="space-y-3 p-3.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={catName}
+              onChange={(e) => setCatName(e.target.value)}
+              placeholder={editingCatId ? 'Edit category name' : 'New category (e.g. Coffee, Pet)'}
+              className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#161B26] text-xs outline-none"
+            />
+            <button
+              type="submit"
+              className="px-3.5 py-2 rounded-xl bg-[#5EA38C] text-white text-xs font-semibold flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" /> {editingCatId ? 'Save' : 'Add'}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {CUTE_EMOJIS.map((em) => (
+              <button
+                key={em}
+                type="button"
+                onClick={() => setCatEmoji(em)}
+                className={`w-8 h-8 rounded-xl text-base flex items-center justify-center ${
+                  catEmoji === em ? 'bg-white dark:bg-[#161B26] ring-2 ring-[#5EA38C]' : ''
+                }`}
+              >
+                {em}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex gap-1.5">
+              {(Object.keys(PASTEL_STYLES) as PastelColorKey[]).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setCatColor(c)}
+                  className={`w-6 h-6 rounded-full ${PASTEL_STYLES[c].dot} ${
+                    catColor === c ? 'ring-2 ring-offset-1 ring-[#171C26] dark:ring-white' : ''
+                  }`}
+                />
+              ))}
+            </div>
+            <label className="flex items-center gap-1.5 text-xs text-[#647084]">
+              <input
+                type="checkbox"
+                checked={catExtra}
+                onChange={(e) => setCatExtra(e.target.checked)}
+                className="accent-[#5EA38C]"
+              />
+              Mark as Extra
+            </label>
+          </div>
+        </form>
+
+        <div className="flex flex-wrap gap-2">
+          {categories.map((cat) => {
+            const style = PASTEL_STYLES[cat.color] ?? PASTEL_STYLES.slate;
+            return (
+              <div
+                key={cat.id}
+                className={`px-3 py-1.5 rounded-2xl text-xs font-medium flex items-center gap-1.5 ${style.bg} ${style.darkBg} ${style.text} ${style.darkText}`}
+              >
+                <span>{cat.icon}</span>
+                <span>{cat.name}</span>
+                <button
+                  type="button"
+                  onClick={() => startEditCategory(cat)}
+                  className="ml-1 opacity-70 hover:opacity-100"
+                  title="Edit category"
+                >
+                  <Edit3 className="w-3 h-3" />
+                </button>
+                {categories.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteCategory(cat.id)}
+                    className="opacity-70 hover:opacity-100"
+                    title="Delete category"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* PWA + BHIM Guide */}
+      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-2">
+        <div className="flex items-center gap-2">
+          <Smartphone className="w-4 h-4 text-[#6E9FE0]" />
+          <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+            Use Anywhere on Mobile & PC
+          </h3>
+        </div>
+        <p className="text-xs text-[#647084] dark:text-[#9AA5B8] leading-relaxed">
+          • Works offline on any network—edits queue automatically and sync to cloud once reconnected.
+          <br />• <strong>BHIM / UPI Quick-Link</strong>: Open{' '}
+          <code className="px-1.5 py-0.5 rounded bg-[#F5F7FC] dark:bg-[#1F2636] text-[11px]">
+            ?add=1&amp;amount=240&amp;note=Zomato&amp;method=BHIM%20UPI
+          </code>{' '}
+          from Android MacroDroid/Shortcuts to pre-fill an entry in 1 tap.
+        </p>
+      </div>
+    </div>
+  );
+}

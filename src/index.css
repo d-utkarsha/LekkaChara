@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --surface-bg: #f5f7fc;
+    --surface-card: #ffffff;
+    --surface-subtle: #edf1f8;
+    --ink-primary: #171c26;
+    --ink-secondary: #647084;
+  }
+
+  .dark {
+    --surface-bg: #0d1017;
+    --surface-card: #161b26;
+    --surface-subtle: #1f2636;
+    --ink-primary: #f4f6fb;
+    --ink-secondary: #9aa5b8;
+  }
+
+  html,
+  body {
+    background-color: var(--surface-bg);
+    color: var(--ink-primary);
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior-y: contain;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: 'Outfit', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Soft pastel gradient hero surfaces */
+.pastel-hero-light {
+  background: linear-gradient(135deg, #ffffff 0%, #f3faf7 48%, #f2f6ff 100%);
+}
+.dark .pastel-hero-light {
+  background: linear-gradient(135deg, #161b26 0%, #162421 52%, #182032 100%);
+}
+
+.pastel-split-hero {
+  background: linear-gradient(135deg, #ffffff 0%, #f7f3ff 52%, #fff5f8 100%);
+}
+.dark .pastel-split-hero {
+  background: linear-gradient(135deg, #161b26 0%, #211c33 55%, #281c28 100%);
+}
+
+@keyframes sheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-sheet-up {
+  animation: sheetUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(130, 140, 160, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(130, 140, 160, 0.45);
+}

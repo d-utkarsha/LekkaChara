@@ -1,0 +1,267 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildWhatsAppSplitSummary,
+  clampDayToMonth,
+  computeGroupSummary,
+  computeMonthBudgetStats,
+  formatINR,
+  getDaysInMonth,
+  isValidISODate,
+} from '../finance';
+import type { Expense, MonthlyBudget, SplitExpense, SplitGroup } from '../../types';
+
+describe('Calendar days & leap year validation', () => {
+  it('returns exact days for all 12 months in 2026, 2027, and leap year 2028', () => {
+    const expected2026 = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    expected2026.forEach((days, m0) => {
+      expect(getDaysInMonth(2026, m0)).toBe(days);
+      expect(getDaysInMonth(2027, m0)).toBe(days);
+    });
+    expect(getDaysInMonth(2028, 1)).toBe(29); // Feb 2028 leap year
+  });
+
+  it('validates ISO dates strictly and rejects impossible calendar dates', () => {
+    expect(isValidISODate('2026-02-28')).toBe(true);
+    expect(isValidISODate('2026-02-29')).toBe(false);
+    expect(isValidISODate('2028-02-29')).toBe(true);
+    expect(isValidISODate('2026-04-31')).toBe(false);
+    expect(isValidISODate('2026-04-30')).toBe(true);
+    expect(isValidISODate('2026-13-01')).toBe(false);
+  });
+
+  it('clamps recurring billing days to month length safely', () => {
+    expect(clampDayToMonth(2026, 1, 31)).toBe(28);
+    expect(clampDayToMonth(2028, 1, 31)).toBe(29);
+    expect(clampDayToMonth(2026, 3, 31)).toBe(30);
+    expect(clampDayToMonth(2026, 11, 31)).toBe(31);
+  });
+});
+
+describe('Budget & Daily Allowance engine', () => {
+  const sampleExpenses: Expense[] = [
+    {
+      id: '1',
+      amount: 100,
+      expenseDate: '2026-12-01',
+      categoryName: 'Food',
+      isExtra: false,
+      paymentMethod: 'BHIM UPI',
+      note: 'Lunch',
+      tags: [],
+      createdAt: '2026-12-01T10:00:00Z',
+    },
+    {
+      id: '2',
+      amount: 200,
+      expenseDate: '2026-12-30',
+      categoryName: 'Shopping',
+      isExtra: false,
+      paymentMethod: 'UPI',
+      note: 'Shirt',
+      tags: [],
+      createdAt: '2026-12-30T10:00:00Z',
+    },
+    {
+      id: '3',
+      amount: 1500,
+      expenseDate: '2026-12-15',
+      categoryName: 'Extra',
+      isExtra: true,
+      paymentMethod: 'Card',
+      note: 'Gift',
+      tags: [],
+      createdAt: '2026-12-15T10:00:00Z',
+    },
+  ];
+
+  const baseBudget: MonthlyBudget = {
+    yearMonth: '2026-12',
+    budgetAmount: 6200,
+    includeExtra: false,
+  };
+
+  it('computes current month allowance excluding extra expenses by default', () => {
+    const stats = computeMonthBudgetStats(
+      sampleExpenses,
+      '2026-12',
+      baseBudget,
+      new Date('2026-12-30T12:00:00')
+    );
+    expect(stats.daysInMonth).toBe(31);
+    expect(stats.daysElapsed).toBe(30);
+    expect(stats.daysRemaining).toBe(2); // Dec 30 and Dec 31
+    expect(stats.regularSpent).toBe(300);
+    expect(stats.extraSpent).toBe(1500);
+    expect(stats.trackedSpent).toBe(300);
+    expect(stats.amountLeft).toBe(5900);
+    expect(stats.dailyAverage).toBe(10); // 300 / 30
+    expect(stats.maxAllowedPerDay).toBe(2950); // 5900 / 2
+    expect(stats.todaySpent).toBe(200);
+  });
+
+  it('includes extra expenses when toggled on and handles over-budget gracefully', () => {
+    const tightBudget: MonthlyBudget = {
+      yearMonth: '2026-12',
+      budgetAmount: 1000,
+      includeExtra: true,
+    };
+    const stats = computeMonthBudgetStats(
+      sampleExpenses,
+      '2026-12',
+      tightBudget,
+      new Date('2026-12-30T12:00:00')
+    );
+    expect(stats.trackedSpent).toBe(1800);
+    expect(stats.amountLeft).toBe(-800);
+    expect(stats.maxAllowedPerDay).toBe(0);
+    expect(stats.progressPct).toBe(100);
+  });
+
+  it('handles past and future months accurately', () => {
+    const past = computeMonthBudgetStats(
+      sampleExpenses,
+      '2026-11',
+      { yearMonth: '2026-11', budgetAmount: 6000, includeExtra: false },
+      new Date('2026-12-30T12:00:00')
+    );
+    expect(past.daysInMonth).toBe(30);
+    expect(past.daysElapsed).toBe(30);
+    expect(past.daysRemaining).toBe(0);
+
+    const future = computeMonthBudgetStats(
+      sampleExpenses,
+      '2027-02',
+      { yearMonth: '2027-02', budgetAmount: 5600, includeExtra: false },
+      new Date('2026-12-30T12:00:00')
+    );
+    expect(future.daysInMonth).toBe(28);
+    expect(future.daysElapsed).toBe(0);
+    expect(future.daysRemaining).toBe(28);
+    expect(future.maxAllowedPerDay).toBe(200);
+  });
+
+  it('formats INR with privacy masking support', () => {
+    expect(formatINR(6820, false)).toBe('₹6,820');
+    expect(formatINR(-450, false)).toBe('-₹450');
+    expect(formatINR(6820, true)).toBe('₹ ••••');
+  });
+});
+
+describe('1-on-1 & Group Split ledger math', () => {
+  const oneOnOneGroup: SplitGroup = {
+    id: 'g1',
+    name: 'Riya',
+    isDirectPerson: true,
+    avatarEmoji: '🦊',
+    color: 'lavender',
+    members: [
+      { id: 'me', name: 'You', isSelf: true },
+      { id: 'riya', name: 'Riya', isSelf: false },
+    ],
+    createdAt: '2026-12-01T00:00:00Z',
+  };
+
+  it('handles 100% splits both ways, category totals, and settlements', () => {
+    const splits: SplitExpense[] = [
+      {
+        id: 's1',
+        groupId: 'g1',
+        title: 'Coffee',
+        amount: 300,
+        expenseDate: '2026-12-10',
+        categoryName: 'Food',
+        paidByMemberId: 'me',
+        splitType: 'full_other',
+        splits: { me: 0, riya: 300 },
+        isSettlement: false,
+        note: '',
+        createdAt: '2026-12-10T10:00:00Z',
+      },
+      {
+        id: 's2',
+        groupId: 'g1',
+        title: 'Cab',
+        amount: 200,
+        expenseDate: '2026-12-11',
+        categoryName: 'Travel',
+        paidByMemberId: 'riya',
+        splitType: 'equal',
+        splits: { me: 100, riya: 100 },
+        isSettlement: false,
+        note: '',
+        createdAt: '2026-12-11T10:00:00Z',
+      },
+    ];
+
+    const summary = computeGroupSummary(oneOnOneGroup, splits);
+    // You paid 300 (owed 300), Riya paid 200 (you owe 100) -> net +200 owed to You
+    expect(summary.selfNet).toBe(200);
+    expect(summary.totalGroupSpend).toBe(500);
+    expect(summary.categoryTotals).toHaveLength(2);
+    expect(summary.settlements).toEqual([
+      { fromId: 'riya', fromName: 'Riya', toId: 'me', toName: 'You', amount: 200 },
+    ]);
+
+    // After Riya settles ₹200
+    const settledSplits: SplitExpense[] = [
+      ...splits,
+      {
+        id: 's3',
+        groupId: 'g1',
+        title: 'Riya settled up with You',
+        amount: 200,
+        expenseDate: '2026-12-12',
+        categoryName: 'Settlement',
+        paidByMemberId: 'riya',
+        splitType: 'exact',
+        splits: { me: 200 },
+        isSettlement: true,
+        note: 'Settled',
+        createdAt: '2026-12-12T10:00:00Z',
+      },
+    ];
+    const after = computeGroupSummary(oneOnOneGroup, settledSplits);
+    expect(after.selfNet).toBe(0);
+    expect(after.settlements).toEqual([]);
+
+    const waText = buildWhatsAppSplitSummary(oneOnOneGroup, splits);
+    expect(waText).toContain('Riya');
+    expect(waText).toContain('Food: ₹300');
+    expect(waText).toContain('Riya owes You ₹200');
+  });
+
+  it('simplifies multi-person 3-way debts minimally', () => {
+    const trio: SplitGroup = {
+      id: 'g2',
+      name: 'Trip',
+      isDirectPerson: false,
+      avatarEmoji: '✈️',
+      color: 'sky',
+      members: [
+        { id: 'me', name: 'You', isSelf: true },
+        { id: 'a', name: 'Alex', isSelf: false },
+        { id: 's', name: 'Sam', isSelf: false },
+      ],
+      createdAt: '2026-12-01T00:00:00Z',
+    };
+    const expenses: SplitExpense[] = [
+      {
+        id: 'e1',
+        groupId: 'g2',
+        title: 'Hotel',
+        amount: 3000,
+        expenseDate: '2026-12-20',
+        categoryName: 'Travel',
+        paidByMemberId: 'me',
+        splitType: 'equal',
+        splits: { me: 1000, a: 1000, s: 1000 },
+        isSettlement: false,
+        note: '',
+        createdAt: '2026-12-20T10:00:00Z',
+      },
+    ];
+    const summary = computeGroupSummary(trio, expenses);
+    expect(summary.selfNet).toBe(2000);
+    expect(summary.settlements).toHaveLength(2);
+  });
+});

@@ -1,0 +1,1380 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
+import { DEFAULT_CATEGORIES } from '../lib/constants';
+import { clampDayToMonth, toYearMonth } from '../lib/finance';
+import { supabase } from '../lib/supabase';
+import type {
+  AppSettings,
+  Category,
+  Expense,
+  MonthlyBudget,
+  RecurringExpense,
+  SplitExpense,
+  SplitGroup,
+} from '../types';
+
+const STORAGE_KEY = 'expense_tracker_store_v2';
+const QUEUE_KEY = 'expense_tracker_pending_queue_v1';
+
+interface LocalSnapshot {
+  categories: Category[];
+  expenses: Expense[];
+  budgets: Record<string, MonthlyBudget>;
+  recurring: RecurringExpense[];
+  groups: SplitGroup[];
+  splitExpenses: SplitExpense[];
+  settings: AppSettings;
+}
+
+interface PendingOp {
+  id: string;
+  table: string;
+  action: 'upsert' | 'insert' | 'update' | 'delete';
+  payload?: Record<string, unknown>;
+  matchId?: string;
+}
+
+export interface UndoEntry {
+  id: string;
+  label: string;
+  restore: () => Promise<void>;
+}
+
+const DEFAULT_SETTINGS: AppSettings = {
+  displayName: 'Utkarsha',
+  defaultMonthlyBudget: 6820,
+  includeExtraInBudget: false,
+  themePreference: 'light',
+  hideAmounts: false,
+  pinHash: null,
+};
+
+function loadLocalSnapshot(): LocalSnapshot {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<LocalSnapshot>;
+      return {
+        categories: parsed.categories?.length ? parsed.categories : DEFAULT_CATEGORIES,
+        expenses: parsed.expenses ?? [],
+        budgets: parsed.budgets ?? {},
+        recurring: parsed.recurring ?? [],
+        groups: parsed.groups ?? [],
+        splitExpenses: parsed.splitExpenses ?? [],
+        settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
+      };
+    }
+  } catch {
+    // Fall back to fresh snapshot
+  }
+  return {
+    categories: DEFAULT_CATEGORIES,
+    expenses: [],
+    budgets: {},
+    recurring: [],
+    groups: [],
+    splitExpenses: [],
+    settings: DEFAULT_SETTINGS,
+  };
+}
+
+function loadQueue(): PendingOp[] {
+  try {
+    const raw = localStorage.getItem(QUEUE_KEY);
+    return raw ? (JSON.parse(raw) as PendingOp[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveQueue(ops: PendingOp[]) {
+  try {
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(ops));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+export async function compressImageFile(file: File): Promise<{ blob: Blob; dataUrl: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 900;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas unsupported'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.75);
+        canvas.toBlob(
+          (blob) => {
+            if (blob) resolve({ blob, dataUrl });
+            else reject(new Error('Blob compression failed'));
+          },
+          'image/jpeg',
+          0.75
+        );
+      };
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.src = String(reader.result);
+    };
+    reader.onerror = () => reject(new Error('Failed to read image'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function useExpenseStore() {
+  const [snapshot, setSnapshot] = useState<LocalSnapshot>(() => loadLocalSnapshot());
+  const [user, setUser] = useState<User | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [syncMessage, setSyncMessage] = useState<string>('Local mode');
+  const [undoToast, setUndoToast] = useState<UndoEntry | null>(null);
+  const [undoHistory, setUndoHistory] = useState<UndoEntry[]>([]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+    } catch {
+      // Ignore quota errors on large local base64 receipts
+    }
+  }, [snapshot]);
+
+  const pushUndo = useCallback((label: string, restore: () => Promise<void>) => {
+    const entry: UndoEntry = { id: crypto.randomUUID(), label, restore };
+    setUndoToast(entry);
+    setUndoHistory((prev) => [entry, ...prev].slice(0, 15));
+  }, []);
+
+  const triggerUndo = useCallback(async (entry?: UndoEntry) => {
+    const target = entry ?? undoToast ?? undoHistory[0];
+    if (!target) return;
+    await target.restore();
+    setUndoToast((cur) => (cur?.id === target.id ? null : cur));
+    setUndoHistory((prev) => prev.filter((u) => u.id !== target.id));
+  }, [undoToast, undoHistory]);
+
+  const dismissUndoToast = useCallback(() => setUndoToast(null), []);
+
+  const runCloudOp = useCallback(
+    async (op: Omit<PendingOp, 'id'>, activeUser: User | null) => {
+      if (!supabase || !activeUser) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const q = loadQueue();
+        q.push({ ...op, id: crypto.randomUUID() });
+        saveQueue(q);
+        setSyncMessage('Offline — queued for sync');
+        return;
+      }
+
+      try {
+        if (op.action === 'insert' && op.payload) {
+          const { error } = await supabase.from(op.table).insert(op.payload);
+          if (error) throw error;
+        } else if (op.action === 'upsert' && op.payload) {
+          const { error } = await supabase.from(op.table).upsert(op.payload);
+          if (error) throw error;
+        } else if (op.action === 'update' && op.payload && op.matchId) {
+          const { error } = await supabase.from(op.table).update(op.payload).eq('id', op.matchId);
+          if (error) throw error;
+        } else if (op.action === 'delete' && op.matchId) {
+          const { error } = await supabase.from(op.table).delete().eq('id', op.matchId);
+          if (error) throw error;
+        }
+        setSyncMessage('Cloud synced');
+      } catch {
+        const q = loadQueue();
+        q.push({ ...op, id: crypto.randomUUID() });
+        saveQueue(q);
+        setSyncMessage('Saved locally — will retry sync');
+      }
+    },
+    []
+  );
+
+  const flushPendingQueue = useCallback(async (activeUser: User | null) => {
+    if (!supabase || !activeUser) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    const queue = loadQueue();
+    if (queue.length === 0) return;
+
+    const remaining: PendingOp[] = [];
+    for (const op of queue) {
+      try {
+        if (op.action === 'insert' && op.payload) {
+          const { error } = await supabase.from(op.table).insert(op.payload);
+          if (error) throw error;
+        } else if (op.action === 'upsert' && op.payload) {
+          const { error } = await supabase.from(op.table).upsert(op.payload);
+          if (error) throw error;
+        } else if (op.action === 'update' && op.payload && op.matchId) {
+          const { error } = await supabase.from(op.table).update(op.payload).eq('id', op.matchId);
+          if (error) throw error;
+        } else if (op.action === 'delete' && op.matchId) {
+          const { error } = await supabase.from(op.table).delete().eq('id', op.matchId);
+          if (error) throw error;
+        }
+      } catch {
+        remaining.push(op);
+      }
+    }
+    saveQueue(remaining);
+    if (remaining.length === 0) setSyncMessage('Cloud synced');
+  }, []);
+
+  const fetchCloudData = useCallback(async (activeUser: User) => {
+    if (!supabase) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setSyncMessage('Offline mode (cached)');
+      return;
+    }
+    setSyncing(true);
+    setSyncMessage('Syncing cloud...');
+    try {
+      await flushPendingQueue(activeUser);
+
+      const [
+        { data: profileData },
+        { data: catData },
+        { data: budgetData },
+        { data: expData },
+        { data: recData },
+        { data: grpData },
+        { data: splitData },
+      ] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', activeUser.id).maybeSingle(),
+        supabase.from('categories').select('*').order('sort_order', { ascending: true }),
+        supabase.from('monthly_budgets').select('*'),
+        supabase.from('expenses').select('*').order('expense_date', { ascending: false }),
+        supabase.from('recurring_expenses').select('*').order('day_of_month', { ascending: true }),
+        supabase.from('split_groups').select('*').order('created_at', { ascending: true }),
+        supabase.from('split_expenses').select('*').order('expense_date', { ascending: false }),
+      ]);
+
+      const hasCloudData =
+        (catData && catData.length > 0) ||
+        (expData && expData.length > 0) ||
+        (grpData && grpData.length > 0);
+
+      if (!hasCloudData) {
+        const local = loadLocalSnapshot();
+        await supabase.from('profiles').upsert({
+          id: activeUser.id,
+          display_name: local.settings.displayName,
+          monthly_budget: local.settings.defaultMonthlyBudget,
+          include_extra_in_budget: local.settings.includeExtraInBudget,
+          theme_preference: local.settings.themePreference,
+          pin_hash: local.settings.pinHash,
+        });
+
+        const catPayload = local.categories.map((c, idx) => ({
+          id: c.id.length === 36 ? c.id : crypto.randomUUID(),
+          user_id: activeUser.id,
+          name: c.name,
+          icon: c.icon,
+          color: c.color,
+          is_extra: c.isExtra,
+          monthly_cap: c.monthlyCap ?? null,
+          sort_order: idx + 1,
+        }));
+        if (catPayload.length) await supabase.from('categories').insert(catPayload);
+
+        if (local.expenses.length) {
+          for (let i = 0; i < local.expenses.length; i += 200) {
+            await supabase.from('expenses').insert(
+              local.expenses.slice(i, i + 200).map((e) => ({
+                id: e.id.length === 36 ? e.id : crypto.randomUUID(),
+                user_id: activeUser.id,
+                amount: e.amount,
+                expense_date: e.expenseDate,
+                category_name: e.categoryName,
+                is_extra: e.isExtra,
+                payment_method: e.paymentMethod,
+                note: e.note,
+                tags: e.tags,
+                receipt_path: e.receiptPath ?? null,
+              }))
+            );
+          }
+        }
+
+        const budgetsArr = Object.values(local.budgets);
+        if (budgetsArr.length) {
+          await supabase.from('monthly_budgets').insert(
+            budgetsArr.map((b) => ({
+              user_id: activeUser.id,
+              year_month: b.yearMonth,
+              budget_amount: b.budgetAmount,
+              include_extra: b.includeExtra,
+            }))
+          );
+        }
+
+        if (local.recurring.length) {
+          await supabase.from('recurring_expenses').insert(
+            local.recurring.map((r) => ({
+              id: r.id.length === 36 ? r.id : crypto.randomUUID(),
+              user_id: activeUser.id,
+              title: r.title,
+              amount: r.amount,
+              category_name: r.categoryName,
+              is_extra: r.isExtra,
+              payment_method: r.paymentMethod,
+              day_of_month: r.dayOfMonth,
+              last_generated_ym: r.lastGeneratedYm ?? null,
+              is_active: r.isActive,
+            }))
+          );
+        }
+
+        if (local.groups.length) {
+          await supabase.from('split_groups').insert(
+            local.groups.map((g) => ({
+              id: g.id.length === 36 ? g.id : crypto.randomUUID(),
+              user_id: activeUser.id,
+              name: g.name,
+              is_direct_person: g.isDirectPerson,
+              avatar_emoji: g.avatarEmoji,
+              color: g.color,
+              members: g.members,
+            }))
+          );
+        }
+
+        if (local.splitExpenses.length) {
+          await supabase.from('split_expenses').insert(
+            local.splitExpenses.map((se) => ({
+              id: se.id.length === 36 ? se.id : crypto.randomUUID(),
+              user_id: activeUser.id,
+              group_id: se.groupId,
+              title: se.title,
+              amount: se.amount,
+              expense_date: se.expenseDate,
+              category_name: se.categoryName,
+              paid_by_member_id: se.paidByMemberId,
+              split_type: se.splitType,
+              splits: se.splits,
+              is_settlement: se.isSettlement,
+              receipt_path: se.receiptPath ?? null,
+              note: se.note,
+            }))
+          );
+        }
+
+        setSyncMessage('Cloud synced');
+        setSyncing(false);
+        return;
+      }
+
+      const budgetsRecord: Record<string, MonthlyBudget> = {};
+      for (const b of budgetData ?? []) {
+        budgetsRecord[b.year_month] = {
+          yearMonth: b.year_month,
+          budgetAmount: Number(b.budget_amount),
+          includeExtra: Boolean(b.include_extra),
+        };
+      }
+
+      setSnapshot((prev) => ({
+        categories:
+          catData && catData.length > 0
+            ? catData.map((c) => ({
+                id: c.id,
+                name: c.name,
+                icon: c.icon,
+                color: c.color,
+                isExtra: Boolean(c.is_extra),
+                monthlyCap: c.monthly_cap ? Number(c.monthly_cap) : null,
+                sortOrder: c.sort_order ?? 0,
+              }))
+            : prev.categories,
+        expenses: (expData ?? []).map((e) => ({
+          id: e.id,
+          amount: Number(e.amount),
+          expenseDate: e.expense_date,
+          categoryId: e.category_id,
+          categoryName: e.category_name,
+          isExtra: Boolean(e.is_extra),
+          paymentMethod: e.payment_method,
+          note: e.note ?? '',
+          tags: e.tags ?? [],
+          receiptPath: e.receipt_path,
+          createdAt: e.created_at,
+        })),
+        budgets: budgetsRecord,
+        recurring: (recData ?? []).map((r) => ({
+          id: r.id,
+          title: r.title,
+          amount: Number(r.amount),
+          categoryName: r.category_name,
+          isExtra: Boolean(r.is_extra),
+          paymentMethod: r.payment_method,
+          dayOfMonth: r.day_of_month,
+          lastGeneratedYm: r.last_generated_ym,
+          isActive: Boolean(r.is_active),
+        })),
+        groups: (grpData ?? []).map((g) => ({
+          id: g.id,
+          name: g.name,
+          isDirectPerson: Boolean(g.is_direct_person),
+          avatarEmoji: g.avatar_emoji,
+          color: g.color,
+          members: g.members ?? [],
+          createdAt: g.created_at,
+        })),
+        splitExpenses: (splitData ?? []).map((se) => ({
+          id: se.id,
+          groupId: se.group_id,
+          title: se.title,
+          amount: Number(se.amount),
+          expenseDate: se.expense_date,
+          categoryName: se.category_name,
+          paidByMemberId: se.paid_by_member_id,
+          splitType: se.split_type,
+          splits: se.splits ?? {},
+          isSettlement: Boolean(se.is_settlement),
+          receiptPath: se.receipt_path,
+          note: se.note ?? '',
+          createdAt: se.created_at,
+        })),
+        settings: profileData
+          ? {
+              ...prev.settings,
+              displayName: profileData.display_name || prev.settings.displayName,
+              defaultMonthlyBudget: Number(profileData.monthly_budget ?? prev.settings.defaultMonthlyBudget),
+              includeExtraInBudget: Boolean(profileData.include_extra_in_budget),
+              themePreference: profileData.theme_preference || prev.settings.themePreference,
+              pinHash: profileData.pin_hash ?? prev.settings.pinHash,
+            }
+          : prev.settings,
+      }));
+      setSyncMessage('Cloud synced');
+    } catch (err) {
+      console.error(err);
+      setSyncMessage('Saved locally (sync pending)');
+    } finally {
+      setSyncing(false);
+    }
+  }, [flushPendingQueue]);
+
+  useEffect(() => {
+    const onOnline = () => {
+      setIsOnline(true);
+      if (user) void fetchCloudData(user);
+    };
+    const onOffline = () => {
+      setIsOnline(false);
+      setSyncMessage('Offline — saving locally');
+    };
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [user, fetchCloudData]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => {
+      const u = data.session?.user ?? null;
+      setUser(u);
+      if (u) fetchCloudData(u);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      const u = session?.user ?? null;
+      setUser(u);
+      if (u) fetchCloudData(u);
+      else setSyncMessage('Local mode');
+    });
+    return () => sub.subscription.unsubscribe();
+  }, [fetchCloudData]);
+
+  const uploadReceipt = useCallback(
+    async (file: File): Promise<{ receiptPath: string | null; receiptDataUrl: string }> => {
+      const { blob, dataUrl } = await compressImageFile(file);
+      if (supabase && user && navigator.onLine) {
+        const path = `${user.id}/${crypto.randomUUID()}.jpg`;
+        const { error } = await supabase.storage
+          .from('receipts')
+          .upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+        if (!error) {
+          return { receiptPath: path, receiptDataUrl: dataUrl };
+        }
+      }
+      return { receiptPath: null, receiptDataUrl: dataUrl };
+    },
+    [user]
+  );
+
+  const getReceiptSignedUrl = useCallback(async (path: string): Promise<string | null> => {
+    if (!supabase) return null;
+    const { data } = await supabase.storage.from('receipts').createSignedUrl(path, 3600);
+    return data?.signedUrl ?? null;
+  }, []);
+
+  // --- Expenses CRUD ---
+  const addExpense = useCallback(
+    async (input: Omit<Expense, 'id' | 'createdAt'>) => {
+      const item: Expense = {
+        ...input,
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+      };
+      setSnapshot((prev) => ({ ...prev, expenses: [item, ...prev.expenses] }));
+      await runCloudOp(
+        {
+          table: 'expenses',
+          action: 'insert',
+          payload: {
+            id: item.id,
+            user_id: user?.id,
+            amount: item.amount,
+            expense_date: item.expenseDate,
+            category_id: item.categoryId ?? null,
+            category_name: item.categoryName,
+            is_extra: item.isExtra,
+            payment_method: item.paymentMethod,
+            note: item.note,
+            tags: item.tags,
+            receipt_path: item.receiptPath ?? null,
+          },
+        },
+        user
+      );
+
+      pushUndo(`Added ₹${item.amount}`, async () => {
+        setSnapshot((prev) => ({ ...prev, expenses: prev.expenses.filter((e) => e.id !== item.id) }));
+        await runCloudOp({ table: 'expenses', action: 'delete', matchId: item.id }, user);
+      });
+      return item;
+    },
+    [user, runCloudOp, pushUndo]
+  );
+
+  const bulkAddExpenses = useCallback(
+    async (items: Omit<Expense, 'id' | 'createdAt'>[]) => {
+      const now = new Date().toISOString();
+      const created: Expense[] = items.map((i) => ({
+        ...i,
+        id: crypto.randomUUID(),
+        createdAt: now,
+      }));
+      setSnapshot((prev) => ({ ...prev, expenses: [...created, ...prev.expenses] }));
+
+      if (supabase && user && created.length > 0) {
+        for (let idx = 0; idx < created.length; idx += 200) {
+          const chunk = created.slice(idx, idx + 200).map((e) => ({
+            id: e.id,
+            user_id: user.id,
+            amount: e.amount,
+            expense_date: e.expenseDate,
+            category_name: e.categoryName,
+            is_extra: e.isExtra,
+            payment_method: e.paymentMethod,
+            note: e.note,
+            tags: e.tags,
+          }));
+          await supabase.from('expenses').insert(chunk);
+        }
+      }
+      const createdIds = new Set(created.map((c) => c.id));
+      pushUndo(`Imported ${created.length} entries`, async () => {
+        setSnapshot((prev) => ({
+          ...prev,
+          expenses: prev.expenses.filter((e) => !createdIds.has(e.id)),
+        }));
+        if (supabase && user) {
+          const ids = Array.from(createdIds);
+          for (let i = 0; i < ids.length; i += 200) {
+            await supabase.from('expenses').delete().in('id', ids.slice(i, i + 200));
+          }
+        }
+      });
+      return created.length;
+    },
+    [user, pushUndo]
+  );
+
+  const updateExpense = useCallback(
+    async (id: string, patch: Partial<Expense>) => {
+      const previous = snapshot.expenses.find((e) => e.id === id);
+      setSnapshot((prev) => ({
+        ...prev,
+        expenses: prev.expenses.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+      }));
+      await runCloudOp(
+        {
+          table: 'expenses',
+          action: 'update',
+          matchId: id,
+          payload: {
+            ...(patch.amount !== undefined ? { amount: patch.amount } : {}),
+            ...(patch.expenseDate !== undefined ? { expense_date: patch.expenseDate } : {}),
+            ...(patch.categoryName !== undefined ? { category_name: patch.categoryName } : {}),
+            ...(patch.isExtra !== undefined ? { is_extra: patch.isExtra } : {}),
+            ...(patch.paymentMethod !== undefined ? { payment_method: patch.paymentMethod } : {}),
+            ...(patch.note !== undefined ? { note: patch.note } : {}),
+            ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
+            updated_at: new Date().toISOString(),
+          },
+        },
+        user
+      );
+
+      if (previous) {
+        pushUndo('Expense updated', async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            expenses: prev.expenses.map((e) => (e.id === id ? previous : e)),
+          }));
+          await runCloudOp(
+            {
+              table: 'expenses',
+              action: 'update',
+              matchId: id,
+              payload: {
+                amount: previous.amount,
+                expense_date: previous.expenseDate,
+                category_name: previous.categoryName,
+                is_extra: previous.isExtra,
+                payment_method: previous.paymentMethod,
+                note: previous.note,
+                tags: previous.tags,
+              },
+            },
+            user
+          );
+        });
+      }
+    },
+    [snapshot.expenses, user, runCloudOp, pushUndo]
+  );
+
+  const deleteExpense = useCallback(
+    async (id: string) => {
+      const deleted = snapshot.expenses.find((e) => e.id === id);
+      setSnapshot((prev) => ({
+        ...prev,
+        expenses: prev.expenses.filter((e) => e.id !== id),
+      }));
+      await runCloudOp({ table: 'expenses', action: 'delete', matchId: id }, user);
+
+      if (deleted) {
+        pushUndo(`Deleted "${deleted.note || deleted.categoryName}"`, async () => {
+          setSnapshot((prev) => ({ ...prev, expenses: [deleted, ...prev.expenses] }));
+          await runCloudOp(
+            {
+              table: 'expenses',
+              action: 'insert',
+              payload: {
+                id: deleted.id,
+                user_id: user?.id,
+                amount: deleted.amount,
+                expense_date: deleted.expenseDate,
+                category_id: deleted.categoryId ?? null,
+                category_name: deleted.categoryName,
+                is_extra: deleted.isExtra,
+                payment_method: deleted.paymentMethod,
+                note: deleted.note,
+                tags: deleted.tags,
+                receipt_path: deleted.receiptPath ?? null,
+              },
+            },
+            user
+          );
+        });
+      }
+    },
+    [snapshot.expenses, user, runCloudOp, pushUndo]
+  );
+
+  // --- Budgets ---
+  const getMonthBudget = useCallback(
+    (yearMonth: string): MonthlyBudget => {
+      return (
+        snapshot.budgets[yearMonth] ?? {
+          yearMonth,
+          budgetAmount: snapshot.settings.defaultMonthlyBudget,
+          includeExtra: snapshot.settings.includeExtraInBudget,
+        }
+      );
+    },
+    [snapshot.budgets, snapshot.settings.defaultMonthlyBudget, snapshot.settings.includeExtraInBudget]
+  );
+
+  const saveMonthBudget = useCallback(
+    async (budget: MonthlyBudget) => {
+      const prevBudget = snapshot.budgets[budget.yearMonth];
+      setSnapshot((prev) => ({
+        ...prev,
+        budgets: { ...prev.budgets, [budget.yearMonth]: budget },
+      }));
+      if (supabase && user) {
+        await supabase.from('monthly_budgets').upsert(
+          {
+            user_id: user.id,
+            year_month: budget.yearMonth,
+            budget_amount: budget.budgetAmount,
+            include_extra: budget.includeExtra,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id,year_month' }
+        );
+      }
+      pushUndo('Budget updated', async () => {
+        setSnapshot((prev) => {
+          const next = { ...prev.budgets };
+          if (prevBudget) next[budget.yearMonth] = prevBudget;
+          else delete next[budget.yearMonth];
+          return { ...prev, budgets: next };
+        });
+      });
+    },
+    [snapshot.budgets, user, pushUndo]
+  );
+
+  // --- Categories ---
+  const addCategory = useCallback(
+    async (cat: Omit<Category, 'id' | 'sortOrder'>) => {
+      const created: Category = {
+        ...cat,
+        id: crypto.randomUUID(),
+        sortOrder: snapshot.categories.length + 1,
+      };
+      setSnapshot((prev) => ({ ...prev, categories: [...prev.categories, created] }));
+      await runCloudOp(
+        {
+          table: 'categories',
+          action: 'insert',
+          payload: {
+            id: created.id,
+            user_id: user?.id,
+            name: created.name,
+            icon: created.icon,
+            color: created.color,
+            is_extra: created.isExtra,
+            monthly_cap: created.monthlyCap ?? null,
+            sort_order: created.sortOrder,
+          },
+        },
+        user
+      );
+    },
+    [snapshot.categories.length, user, runCloudOp]
+  );
+
+  const updateCategory = useCallback(
+    async (id: string, patch: Partial<Category>) => {
+      const previous = snapshot.categories.find((c) => c.id === id);
+      setSnapshot((prev) => ({
+        ...prev,
+        categories: prev.categories.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+      }));
+      await runCloudOp(
+        {
+          table: 'categories',
+          action: 'update',
+          matchId: id,
+          payload: {
+            ...(patch.name !== undefined ? { name: patch.name } : {}),
+            ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
+            ...(patch.color !== undefined ? { color: patch.color } : {}),
+            ...(patch.isExtra !== undefined ? { is_extra: patch.isExtra } : {}),
+          },
+        },
+        user
+      );
+      if (previous) {
+        pushUndo(`Updated ${previous.name}`, async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            categories: prev.categories.map((c) => (c.id === id ? previous : c)),
+          }));
+        });
+      }
+    },
+    [snapshot.categories, user, runCloudOp, pushUndo]
+  );
+
+  const deleteCategory = useCallback(
+    async (id: string) => {
+      const deleted = snapshot.categories.find((c) => c.id === id);
+      setSnapshot((prev) => ({
+        ...prev,
+        categories: prev.categories.filter((c) => c.id !== id),
+      }));
+      await runCloudOp({ table: 'categories', action: 'delete', matchId: id }, user);
+      if (deleted) {
+        pushUndo(`Deleted category "${deleted.name}"`, async () => {
+          setSnapshot((prev) => ({ ...prev, categories: [...prev.categories, deleted] }));
+          await runCloudOp(
+            {
+              table: 'categories',
+              action: 'insert',
+              payload: {
+                id: deleted.id,
+                user_id: user?.id,
+                name: deleted.name,
+                icon: deleted.icon,
+                color: deleted.color,
+                is_extra: deleted.isExtra,
+                sort_order: deleted.sortOrder,
+              },
+            },
+            user
+          );
+        });
+      }
+    },
+    [snapshot.categories, user, runCloudOp, pushUndo]
+  );
+
+  // --- Recurring ---
+  const addRecurring = useCallback(
+    async (rec: Omit<RecurringExpense, 'id'>) => {
+      const created: RecurringExpense = { ...rec, id: crypto.randomUUID() };
+      setSnapshot((prev) => ({ ...prev, recurring: [...prev.recurring, created] }));
+      await runCloudOp(
+        {
+          table: 'recurring_expenses',
+          action: 'insert',
+          payload: {
+            id: created.id,
+            user_id: user?.id,
+            title: created.title,
+            amount: created.amount,
+            category_name: created.categoryName,
+            is_extra: created.isExtra,
+            payment_method: created.paymentMethod,
+            day_of_month: created.dayOfMonth,
+            last_generated_ym: created.lastGeneratedYm ?? null,
+            is_active: created.isActive,
+          },
+        },
+        user
+      );
+    },
+    [user, runCloudOp]
+  );
+
+  const updateRecurring = useCallback(
+    async (id: string, patch: Partial<RecurringExpense>) => {
+      const previous = snapshot.recurring.find((r) => r.id === id);
+      setSnapshot((prev) => ({
+        ...prev,
+        recurring: prev.recurring.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+      }));
+      await runCloudOp(
+        {
+          table: 'recurring_expenses',
+          action: 'update',
+          matchId: id,
+          payload: {
+            ...(patch.title !== undefined ? { title: patch.title } : {}),
+            ...(patch.amount !== undefined ? { amount: patch.amount } : {}),
+            ...(patch.categoryName !== undefined ? { category_name: patch.categoryName } : {}),
+            ...(patch.paymentMethod !== undefined ? { payment_method: patch.paymentMethod } : {}),
+            ...(patch.dayOfMonth !== undefined ? { day_of_month: patch.dayOfMonth } : {}),
+            ...(patch.isActive !== undefined ? { is_active: patch.isActive } : {}),
+          },
+        },
+        user
+      );
+      if (previous) {
+        pushUndo(`Updated "${previous.title}"`, async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            recurring: prev.recurring.map((r) => (r.id === id ? previous : r)),
+          }));
+        });
+      }
+    },
+    [snapshot.recurring, user, runCloudOp, pushUndo]
+  );
+
+  const toggleRecurring = useCallback(
+    async (id: string) => {
+      const target = snapshot.recurring.find((r) => r.id === id);
+      if (!target) return;
+      await updateRecurring(id, { isActive: !target.isActive });
+    },
+    [snapshot.recurring, updateRecurring]
+  );
+
+  const deleteRecurring = useCallback(
+    async (id: string) => {
+      const deleted = snapshot.recurring.find((r) => r.id === id);
+      setSnapshot((prev) => ({
+        ...prev,
+        recurring: prev.recurring.filter((r) => r.id !== id),
+      }));
+      await runCloudOp({ table: 'recurring_expenses', action: 'delete', matchId: id }, user);
+      if (deleted) {
+        pushUndo(`Deleted recurring "${deleted.title}"`, async () => {
+          setSnapshot((prev) => ({ ...prev, recurring: [...prev.recurring, deleted] }));
+          await runCloudOp(
+            {
+              table: 'recurring_expenses',
+              action: 'insert',
+              payload: {
+                id: deleted.id,
+                user_id: user?.id,
+                title: deleted.title,
+                amount: deleted.amount,
+                category_name: deleted.categoryName,
+                is_extra: deleted.isExtra,
+                payment_method: deleted.paymentMethod,
+                day_of_month: deleted.dayOfMonth,
+                last_generated_ym: deleted.lastGeneratedYm ?? null,
+                is_active: deleted.isActive,
+              },
+            },
+            user
+          );
+        });
+      }
+    },
+    [snapshot.recurring, user, runCloudOp, pushUndo]
+  );
+
+  const runDueRecurringNow = useCallback(
+    async (forceAll = false) => {
+      const now = new Date();
+      const currentYM = toYearMonth(now);
+      const year = now.getFullYear();
+      const monthIndex0 = now.getMonth();
+      const todayDay = now.getDate();
+
+      const due = snapshot.recurring.filter((r) => {
+        if (!r.isActive || r.lastGeneratedYm === currentYM) return false;
+        const effectiveDay = clampDayToMonth(year, monthIndex0, r.dayOfMonth);
+        return forceAll || effectiveDay <= todayDay;
+      });
+      if (due.length === 0) return 0;
+
+      const newExpenses: Expense[] = due.map((r) => {
+        const clampedDay = clampDayToMonth(year, monthIndex0, r.dayOfMonth);
+        const dd = String(clampedDay).padStart(2, '0');
+        return {
+          id: crypto.randomUUID(),
+          amount: r.amount,
+          expenseDate: `${currentYM}-${dd}`,
+          categoryName: r.categoryName,
+          isExtra: r.isExtra,
+          paymentMethod: r.paymentMethod,
+          note: `${r.title} (Recurring)`,
+          tags: ['recurring'],
+          createdAt: now.toISOString(),
+        };
+      });
+
+      const dueIds = new Set(due.map((d) => d.id));
+      setSnapshot((prev) => ({
+        ...prev,
+        expenses: [...newExpenses, ...prev.expenses],
+        recurring: prev.recurring.map((r) =>
+          dueIds.has(r.id) ? { ...r, lastGeneratedYm: currentYM } : r
+        ),
+      }));
+
+      if (supabase && user && navigator.onLine) {
+        await supabase.from('expenses').insert(
+          newExpenses.map((e) => ({
+            id: e.id,
+            user_id: user.id,
+            amount: e.amount,
+            expense_date: e.expenseDate,
+            category_name: e.categoryName,
+            is_extra: e.isExtra,
+            payment_method: e.paymentMethod,
+            note: e.note,
+            tags: e.tags,
+          }))
+        );
+        for (const r of due) {
+          await supabase
+            .from('recurring_expenses')
+            .update({ last_generated_ym: currentYM })
+            .eq('id', r.id);
+        }
+      }
+      return newExpenses.length;
+    },
+    [snapshot.recurring, user]
+  );
+
+  useEffect(() => {
+    const now = new Date();
+    const currentYM = toYearMonth(now);
+    const year = now.getFullYear();
+    const monthIndex0 = now.getMonth();
+    const hasDue = snapshot.recurring.some((r) => {
+      if (!r.isActive || r.lastGeneratedYm === currentYM) return false;
+      return clampDayToMonth(year, monthIndex0, r.dayOfMonth) <= now.getDate();
+    });
+    if (!hasDue) return;
+    const timer = window.setTimeout(() => {
+      void runDueRecurringNow(false);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [snapshot.recurring, runDueRecurringNow]);
+
+  // --- Section 4: Split Groups & Split Expenses (100% separate from Personal Expenses) ---
+  const addGroup = useCallback(
+    async (group: Omit<SplitGroup, 'id' | 'createdAt'>) => {
+      const created: SplitGroup = {
+        ...group,
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+      };
+      setSnapshot((prev) => ({ ...prev, groups: [...prev.groups, created] }));
+      await runCloudOp(
+        {
+          table: 'split_groups',
+          action: 'insert',
+          payload: {
+            id: created.id,
+            user_id: user?.id,
+            name: created.name,
+            is_direct_person: created.isDirectPerson,
+            avatar_emoji: created.avatarEmoji,
+            color: created.color,
+            members: created.members,
+          },
+        },
+        user
+      );
+      return created;
+    },
+    [user, runCloudOp]
+  );
+
+  const updateGroup = useCallback(
+    async (groupId: string, patch: Partial<SplitGroup>) => {
+      const previous = snapshot.groups.find((g) => g.id === groupId);
+      setSnapshot((prev) => ({
+        ...prev,
+        groups: prev.groups.map((g) => (g.id === groupId ? { ...g, ...patch } : g)),
+      }));
+      await runCloudOp(
+        {
+          table: 'split_groups',
+          action: 'update',
+          matchId: groupId,
+          payload: {
+            ...(patch.name !== undefined ? { name: patch.name } : {}),
+            ...(patch.isDirectPerson !== undefined ? { is_direct_person: patch.isDirectPerson } : {}),
+            ...(patch.avatarEmoji !== undefined ? { avatar_emoji: patch.avatarEmoji } : {}),
+            ...(patch.color !== undefined ? { color: patch.color } : {}),
+            ...(patch.members !== undefined ? { members: patch.members } : {}),
+          },
+        },
+        user
+      );
+      if (previous) {
+        pushUndo(`Updated "${previous.name}"`, async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            groups: prev.groups.map((g) => (g.id === groupId ? previous : g)),
+          }));
+        });
+      }
+    },
+    [snapshot.groups, user, runCloudOp, pushUndo]
+  );
+
+  const deleteGroup = useCallback(
+    async (groupId: string) => {
+      const deletedGroup = snapshot.groups.find((g) => g.id === groupId);
+      const deletedExps = snapshot.splitExpenses.filter((e) => e.groupId === groupId);
+      setSnapshot((prev) => ({
+        ...prev,
+        groups: prev.groups.filter((g) => g.id !== groupId),
+        splitExpenses: prev.splitExpenses.filter((e) => e.groupId !== groupId),
+      }));
+      await runCloudOp({ table: 'split_groups', action: 'delete', matchId: groupId }, user);
+
+      if (deletedGroup) {
+        pushUndo(`Deleted "${deletedGroup.name}"`, async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            groups: [...prev.groups, deletedGroup],
+            splitExpenses: [...deletedExps, ...prev.splitExpenses],
+          }));
+          await runCloudOp(
+            {
+              table: 'split_groups',
+              action: 'insert',
+              payload: {
+                id: deletedGroup.id,
+                user_id: user?.id,
+                name: deletedGroup.name,
+                is_direct_person: deletedGroup.isDirectPerson,
+                avatar_emoji: deletedGroup.avatarEmoji,
+                color: deletedGroup.color,
+                members: deletedGroup.members,
+              },
+            },
+            user
+          );
+          for (const se of deletedExps) {
+            await runCloudOp(
+              {
+                table: 'split_expenses',
+                action: 'insert',
+                payload: {
+                  id: se.id,
+                  user_id: user?.id,
+                  group_id: se.groupId,
+                  title: se.title,
+                  amount: se.amount,
+                  expense_date: se.expenseDate,
+                  category_name: se.categoryName,
+                  paid_by_member_id: se.paidByMemberId,
+                  split_type: se.splitType,
+                  splits: se.splits,
+                  is_settlement: se.isSettlement,
+                  receipt_path: se.receiptPath ?? null,
+                  note: se.note,
+                },
+              },
+              user
+            );
+          }
+        });
+      }
+    },
+    [snapshot.groups, snapshot.splitExpenses, user, runCloudOp, pushUndo]
+  );
+
+  const addSplitExpense = useCallback(
+    async (input: Omit<SplitExpense, 'id' | 'createdAt' | 'syncedPersonalExpenseId'>) => {
+      const created: SplitExpense = {
+        ...input,
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+      };
+
+      setSnapshot((prev) => ({ ...prev, splitExpenses: [created, ...prev.splitExpenses] }));
+      await runCloudOp(
+        {
+          table: 'split_expenses',
+          action: 'insert',
+          payload: {
+            id: created.id,
+            user_id: user?.id,
+            group_id: created.groupId,
+            title: created.title,
+            amount: created.amount,
+            expense_date: created.expenseDate,
+            category_name: created.categoryName,
+            paid_by_member_id: created.paidByMemberId,
+            split_type: created.splitType,
+            splits: created.splits,
+            is_settlement: created.isSettlement,
+            receipt_path: created.receiptPath ?? null,
+            note: created.note,
+          },
+        },
+        user
+      );
+
+      pushUndo(
+        created.isSettlement ? `Settled ₹${created.amount}` : `Added split "${created.title}"`,
+        async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            splitExpenses: prev.splitExpenses.filter((e) => e.id !== created.id),
+          }));
+          await runCloudOp({ table: 'split_expenses', action: 'delete', matchId: created.id }, user);
+        }
+      );
+
+      return created;
+    },
+    [user, runCloudOp, pushUndo]
+  );
+
+  const updateSplitExpense = useCallback(
+    async (id: string, patch: Partial<SplitExpense>) => {
+      const previous = snapshot.splitExpenses.find((e) => e.id === id);
+      setSnapshot((prev) => ({
+        ...prev,
+        splitExpenses: prev.splitExpenses.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+      }));
+      await runCloudOp(
+        {
+          table: 'split_expenses',
+          action: 'update',
+          matchId: id,
+          payload: {
+            ...(patch.title !== undefined ? { title: patch.title } : {}),
+            ...(patch.amount !== undefined ? { amount: patch.amount } : {}),
+            ...(patch.expenseDate !== undefined ? { expense_date: patch.expenseDate } : {}),
+            ...(patch.categoryName !== undefined ? { category_name: patch.categoryName } : {}),
+            ...(patch.paidByMemberId !== undefined ? { paid_by_member_id: patch.paidByMemberId } : {}),
+            ...(patch.splitType !== undefined ? { split_type: patch.splitType } : {}),
+            ...(patch.splits !== undefined ? { splits: patch.splits } : {}),
+            ...(patch.note !== undefined ? { note: patch.note } : {}),
+          },
+        },
+        user
+      );
+
+      if (previous) {
+        pushUndo(`Updated split "${previous.title}"`, async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            splitExpenses: prev.splitExpenses.map((e) => (e.id === id ? previous : e)),
+          }));
+          await runCloudOp(
+            {
+              table: 'split_expenses',
+              action: 'update',
+              matchId: id,
+              payload: {
+                title: previous.title,
+                amount: previous.amount,
+                expense_date: previous.expenseDate,
+                category_name: previous.categoryName,
+                paid_by_member_id: previous.paidByMemberId,
+                split_type: previous.splitType,
+                splits: previous.splits,
+                note: previous.note,
+              },
+            },
+            user
+          );
+        });
+      }
+    },
+    [snapshot.splitExpenses, user, runCloudOp, pushUndo]
+  );
+
+  const deleteSplitExpense = useCallback(
+    async (id: string) => {
+      const deleted = snapshot.splitExpenses.find((e) => e.id === id);
+      setSnapshot((prev) => ({
+        ...prev,
+        splitExpenses: prev.splitExpenses.filter((e) => e.id !== id),
+      }));
+      await runCloudOp({ table: 'split_expenses', action: 'delete', matchId: id }, user);
+
+      if (deleted) {
+        pushUndo(
+          deleted.isSettlement ? 'Undid settlement removal' : `Deleted split "${deleted.title}"`,
+          async () => {
+            setSnapshot((prev) => ({
+              ...prev,
+              splitExpenses: [deleted, ...prev.splitExpenses],
+            }));
+            await runCloudOp(
+              {
+                table: 'split_expenses',
+                action: 'insert',
+                payload: {
+                  id: deleted.id,
+                  user_id: user?.id,
+                  group_id: deleted.groupId,
+                  title: deleted.title,
+                  amount: deleted.amount,
+                  expense_date: deleted.expenseDate,
+                  category_name: deleted.categoryName,
+                  paid_by_member_id: deleted.paidByMemberId,
+                  split_type: deleted.splitType,
+                  splits: deleted.splits,
+                  is_settlement: deleted.isSettlement,
+                  receipt_path: deleted.receiptPath ?? null,
+                  note: deleted.note,
+                },
+              },
+              user
+            );
+          }
+        );
+      }
+    },
+    [snapshot.splitExpenses, user, runCloudOp, pushUndo]
+  );
+
+  const updateSettings = useCallback(
+    async (patch: Partial<AppSettings>) => {
+      setSnapshot((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, ...patch },
+      }));
+      if (supabase && user) {
+        await supabase.from('profiles').upsert({
+          id: user.id,
+          ...(patch.displayName !== undefined ? { display_name: patch.displayName } : {}),
+          ...(patch.defaultMonthlyBudget !== undefined
+            ? { monthly_budget: patch.defaultMonthlyBudget }
+            : {}),
+          ...(patch.includeExtraInBudget !== undefined
+            ? { include_extra_in_budget: patch.includeExtraInBudget }
+            : {}),
+          ...(patch.themePreference !== undefined
+            ? { theme_preference: patch.themePreference }
+            : {}),
+          ...(patch.pinHash !== undefined ? { pin_hash: patch.pinHash } : {}),
+          updated_at: new Date().toISOString(),
+        });
+      }
+    },
+    [user]
+  );
+
+  const signOut = useCallback(async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setUser(null);
+    setSyncMessage('Local mode');
+  }, []);
+
+  return {
+    ...snapshot,
+    user,
+    syncing,
+    isOnline,
+    syncMessage,
+    undoToast,
+    undoHistory,
+    triggerUndo,
+    dismissUndoToast,
+    refreshCloud: () => (user ? fetchCloudData(user) : Promise.resolve()),
+    signOut,
+    uploadReceipt,
+    getReceiptSignedUrl,
+    addExpense,
+    bulkAddExpenses,
+    updateExpense,
+    deleteExpense,
+    getMonthBudget,
+    saveMonthBudget,
+    addCategory,
+    updateCategory,
+    deleteCategory,
+    addRecurring,
+    updateRecurring,
+    toggleRecurring,
+    deleteRecurring,
+    runDueRecurringNow,
+    addGroup,
+    updateGroup,
+    deleteGroup,
+    addSplitExpense,
+    updateSplitExpense,
+    deleteSplitExpense,
+    updateSettings,
+  };
+}

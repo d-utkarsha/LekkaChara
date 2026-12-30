@@ -1,0 +1,485 @@
+import { useEffect, useState } from 'react';
+import {
+  BarChart3,
+  Cloud,
+  CloudOff,
+  Eye,
+  EyeOff,
+  Gauge,
+  Moon,
+  Plus,
+  RotateCcw,
+  Settings,
+  Sun,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { AnalyticsSection } from './components/AnalyticsSection';
+import { AuthModal } from './components/AuthModal';
+import { BudgetSection } from './components/BudgetSection';
+import { ExpensesSection } from './components/ExpensesSection';
+import { PinLockScreen } from './components/PinLockScreen';
+import { QuickAddModal } from './components/QuickAddModal';
+import { SettingsSection } from './components/SettingsSection';
+import { SplitsSection } from './components/SplitsSection';
+import { useExpenseStore } from './hooks/useExpenseStore';
+import { APP_NAME, APP_TAGLINE } from './lib/constants';
+import { toYearMonth } from './lib/finance';
+import type { Expense, SectionTab } from './types';
+
+function readInitialQuickAdd(): Partial<Omit<Expense, 'id' | 'createdAt'>> | null {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('add') !== '1') return null;
+  const amt = Number(params.get('amount') || '');
+  return {
+    amount: amt > 0 ? amt : undefined,
+    note: params.get('note') || '',
+    categoryName: params.get('category') || undefined,
+    paymentMethod: params.get('method') || 'BHIM UPI',
+  };
+}
+
+export function App() {
+  const store = useExpenseStore();
+  const [activeTab, setActiveTab] = useState<SectionTab>('expenses');
+  const [selectedYM, setSelectedYM] = useState<string>(() => toYearMonth(new Date()));
+  const [prefill, setPrefill] = useState<Partial<Omit<Expense, 'id' | 'createdAt'>> | null>(
+    () => readInitialQuickAdd()
+  );
+  const [quickAddOpen, setQuickAddOpen] = useState(() => readInitialQuickAdd() !== null);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const applyTheme = () => {
+      if (store.settings.themePreference === 'dark') {
+        root.classList.add('dark');
+      } else if (store.settings.themePreference === 'light') {
+        root.classList.remove('dark');
+      } else {
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        root.classList.toggle('dark', prefersDark);
+      }
+    };
+    applyTheme();
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    mq.addEventListener('change', applyTheme);
+    return () => mq.removeEventListener('change', applyTheme);
+  }, [store.settings.themePreference]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('add') === '1') {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
+
+  const { undoToast, dismissUndoToast } = store;
+
+  // Auto-dismiss Undo Toast after 7 seconds
+  useEffect(() => {
+    if (!undoToast) return;
+    const id = window.setTimeout(() => dismissUndoToast(), 7000);
+    return () => window.clearTimeout(id);
+  }, [undoToast, dismissUndoToast]);
+
+  if (store.settings.pinHash && !unlocked) {
+    return <PinLockScreen pinHash={store.settings.pinHash} onUnlock={() => setUnlocked(true)} />;
+  }
+
+  const budgetConfig = store.getMonthBudget(selectedYM);
+  const isDarkActive =
+    store.settings.themePreference === 'dark' ||
+    (store.settings.themePreference === 'system' &&
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+  const toggleLightDark = () => {
+    void store.updateSettings({ themePreference: isDarkActive ? 'light' : 'dark' });
+  };
+
+  const navItems: { id: SectionTab; label: string; icon: typeof Wallet }[] = [
+    { id: 'expenses', label: 'Expenses', icon: Wallet },
+    { id: 'budget', label: 'Budget', icon: Gauge },
+    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+    { id: 'splits', label: 'Split', icon: Users },
+  ];
+
+  const openNewAdd = (data?: Partial<Omit<Expense, 'id' | 'createdAt'>>) => {
+    setEditingExpense(null);
+    setPrefill(data ?? null);
+    setQuickAddOpen(true);
+  };
+
+  const handleSaveExpense = async (
+    data: Omit<Expense, 'id' | 'createdAt'>,
+    editId?: string
+  ) => {
+    if (editId) {
+      await store.updateExpense(editId, data);
+    } else {
+      await store.addExpense(data);
+    }
+  };
+
+  return (
+    <div className="min-h-dvh bg-[#F5F7FC] dark:bg-[#0D1017] text-[#171C26] dark:text-[#F4F6FB] flex flex-col md:flex-row">
+      {/* Desktop / Windows Sidebar */}
+      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-white/90 dark:bg-[#161B26]/92 backdrop-blur-xl border-r border-black/5 dark:border-white/5 p-5 justify-between">
+        <div className="space-y-6">
+          <div className="flex items-center gap-3 px-1">
+            <img src="./icon-192.png" alt={APP_NAME} className="w-10 h-10 rounded-2xl shadow-xs" />
+            <div>
+              <h1 className="font-display text-base font-bold leading-tight">{APP_NAME}</h1>
+              <p className="text-[11px] text-[#647084] dark:text-[#9AA5B8]">{APP_TAGLINE}</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => openNewAdd()}
+            className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#5EA38C] to-[#6E9FE0] hover:opacity-95 text-white text-sm font-semibold shadow-sm flex items-center justify-center gap-2 transition"
+          >
+            <Plus className="w-4 h-4" /> Add Expense
+          </button>
+
+          <nav className="space-y-1.5">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full px-3.5 py-2.5 rounded-2xl text-sm font-semibold flex items-center gap-3 transition ${
+                    active
+                      ? 'bg-[#E6F4EE] dark:bg-[#1E332B] text-[#2D755C] dark:text-[#84D1B5]'
+                      : 'text-[#647084] dark:text-[#9AA5B8] hover:bg-black/5 dark:hover:bg-white/5'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              className={`w-full px-3.5 py-2.5 rounded-2xl text-sm font-semibold flex items-center gap-3 transition ${
+                activeTab === 'settings'
+                  ? 'bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF]'
+                  : 'text-[#647084] dark:text-[#9AA5B8] hover:bg-black/5 dark:hover:bg-white/5'
+              }`}
+            >
+              <Settings className="w-4 h-4" />
+              <span>Studio & Sync</span>
+            </button>
+          </nav>
+        </div>
+
+        <div className="space-y-2">
+          {store.undoHistory.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void store.triggerUndo(store.undoHistory[0])}
+              className="w-full px-3.5 py-2 rounded-2xl bg-[#FFF5DF] dark:bg-[#382F1B] text-xs font-semibold text-[#A66E12] dark:text-[#F5CC7A] flex items-center justify-between"
+            >
+              <span className="truncate">Undo: {store.undoHistory[0].label}</span>
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+            </button>
+          )}
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => store.updateSettings({ hideAmounts: !store.settings.hideAmounts })}
+              className="px-3 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium text-[#647084] dark:text-[#9AA5B8] flex items-center justify-center gap-1.5"
+              title="Privacy mode"
+            >
+              {store.settings.hideAmounts ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span>Hide</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleLightDark}
+              className="px-3 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium text-[#647084] dark:text-[#9AA5B8] flex items-center justify-center gap-1.5"
+              title="Toggle theme"
+            >
+              {isDarkActive ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              <span>{isDarkActive ? 'Light' : 'Dark'}</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => (store.user ? setActiveTab('settings') : setAuthOpen(true))}
+            className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-semibold flex items-center gap-2 text-[#171C26] dark:text-white"
+          >
+            {store.user ? (
+              <Cloud className="w-4 h-4 text-[#5EA38C]" />
+            ) : (
+              <CloudOff className="w-4 h-4 text-[#9AA5B8]" />
+            )}
+            <span className="truncate">{store.user ? store.user.email : 'Sign in for Cloud Sync'}</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 md:pl-64 flex flex-col min-h-dvh">
+        {/* Mobile Frosted Header */}
+        <header className="md:hidden sticky top-0 z-30 bg-[#F5F7FC]/88 dark:bg-[#0D1017]/88 backdrop-blur-xl px-4 py-3 flex items-center justify-between border-b border-black/5 dark:border-white/5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img src="./icon-192.png" alt={APP_NAME} className="w-8 h-8 rounded-xl shadow-xs shrink-0" />
+            <div className="min-w-0">
+              <span className="font-display text-sm font-bold block leading-tight">{APP_NAME}</span>
+              <span className="text-[10px] text-[#647084] dark:text-[#9AA5B8] block truncate">
+                {APP_TAGLINE}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {store.undoHistory.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void store.triggerUndo(store.undoHistory[0])}
+                className="p-2 rounded-full bg-[#FFF5DF] dark:bg-[#382F1B] text-[#A66E12] dark:text-[#F5CC7A] shadow-xs"
+                title={`Undo: ${store.undoHistory[0].label}`}
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={toggleLightDark}
+              className="p-2 rounded-full bg-white dark:bg-[#161B26] text-[#647084] shadow-xs"
+              title="Toggle Light/Dark theme"
+            >
+              {isDarkActive ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => store.updateSettings({ hideAmounts: !store.settings.hideAmounts })}
+              className="p-2 rounded-full bg-white dark:bg-[#161B26] text-[#647084] shadow-xs"
+              title="Toggle privacy mode"
+            >
+              {store.settings.hideAmounts ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => (store.user ? setActiveTab('settings') : setAuthOpen(true))}
+              className="px-2.5 py-1.5 rounded-full bg-white dark:bg-[#161B26] text-[11px] font-semibold flex items-center gap-1 shadow-xs"
+            >
+              {store.user ? (
+                <>
+                  <Cloud className="w-3.5 h-3.5 text-[#5EA38C]" />
+                  <span>Synced</span>
+                </>
+              ) : (
+                <>
+                  <CloudOff className="w-3.5 h-3.5 text-[#9AA5B8]" />
+                  <span>Sync</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              className={`p-2 rounded-full shadow-xs ${
+                activeTab === 'settings'
+                  ? 'bg-[#EFEAFF] text-[#6248B5] dark:bg-[#2B2542] dark:text-[#C5B6FF]'
+                  : 'bg-white dark:bg-[#161B26] text-[#647084]'
+              }`}
+              title="Settings & Category Studio"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 w-full max-w-4xl mx-auto px-4 pt-4 pb-28 md:py-7 md:px-8">
+          {activeTab === 'expenses' && (
+            <ExpensesSection
+              expenses={store.expenses}
+              categories={store.categories}
+              selectedYM={selectedYM}
+              onChangeYM={setSelectedYM}
+              budgetConfig={budgetConfig}
+              hideAmounts={store.settings.hideAmounts}
+              onOpenAdd={openNewAdd}
+              onEdit={(exp) => {
+                setEditingExpense(exp);
+                setPrefill(null);
+                setQuickAddOpen(true);
+              }}
+              onDelete={store.deleteExpense}
+              getReceiptSignedUrl={store.getReceiptSignedUrl}
+            />
+          )}
+
+          {activeTab === 'budget' && (
+            <BudgetSection
+              expenses={store.expenses}
+              categories={store.categories}
+              selectedYM={selectedYM}
+              onChangeYM={setSelectedYM}
+              budgetConfig={budgetConfig}
+              onSaveBudget={store.saveMonthBudget}
+              recurring={store.recurring}
+              onAddRecurring={store.addRecurring}
+              onUpdateRecurring={store.updateRecurring}
+              onToggleRecurring={store.toggleRecurring}
+              onDeleteRecurring={store.deleteRecurring}
+              onRunRecurringNow={() => store.runDueRecurringNow(true)}
+              hideAmounts={store.settings.hideAmounts}
+            />
+          )}
+
+          {activeTab === 'analytics' && (
+            <AnalyticsSection
+              expenses={store.expenses}
+              categories={store.categories}
+              selectedYM={selectedYM}
+              onChangeYM={setSelectedYM}
+              budgetConfig={budgetConfig}
+              hideAmounts={store.settings.hideAmounts}
+              onBulkImport={store.bulkAddExpenses}
+            />
+          )}
+
+          {activeTab === 'splits' && (
+            <SplitsSection
+              groups={store.groups}
+              splitExpenses={store.splitExpenses}
+              categories={store.categories}
+              hideAmounts={store.settings.hideAmounts}
+              onAddGroup={store.addGroup}
+              onUpdateGroup={store.updateGroup}
+              onDeleteGroup={store.deleteGroup}
+              onAddSplitExpense={store.addSplitExpense}
+              onUpdateSplitExpense={store.updateSplitExpense}
+              onDeleteSplitExpense={store.deleteSplitExpense}
+              uploadReceipt={store.uploadReceipt}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <SettingsSection
+              user={store.user}
+              syncing={store.syncing}
+              isOnline={store.isOnline}
+              syncMessage={store.syncMessage}
+              onOpenAuth={() => setAuthOpen(true)}
+              onRefreshCloud={store.refreshCloud}
+              onSignOut={store.signOut}
+              settings={store.settings}
+              onUpdateSettings={store.updateSettings}
+              categories={store.categories}
+              onAddCategory={store.addCategory}
+              onUpdateCategory={store.updateCategory}
+              onDeleteCategory={store.deleteCategory}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Global Floating Undo Toast */}
+      {store.undoToast && (
+        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-[#171C26] dark:bg-white text-white dark:text-[#171C26] px-4 py-2.5 shadow-xl flex items-center justify-between gap-3 animate-sheet-up">
+          <span className="text-xs font-medium truncate">{store.undoToast.label}</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void store.triggerUndo()}
+              className="px-2.5 py-1 rounded-xl bg-[#5EA38C] text-white text-xs font-bold flex items-center gap-1"
+            >
+              <RotateCcw className="w-3 h-3" /> Undo
+            </button>
+            <button
+              type="button"
+              onClick={store.dismissUndoToast}
+              className="p-1 opacity-70 hover:opacity-100"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Floating Bottom Tab Bar */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/92 dark:bg-[#161B26]/94 backdrop-blur-xl border-t border-black/5 dark:border-white/5 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5">
+        <div className="max-w-md mx-auto grid grid-cols-5 items-center">
+          {navItems.slice(0, 2).map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex flex-col items-center py-1 text-[10px] font-semibold transition ${
+                  active ? 'text-[#5EA38C]' : 'text-[#647084] dark:text-[#9AA5B8]'
+                }`}
+              >
+                <Icon className="w-5 h-5 mb-0.5" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() => openNewAdd()}
+              className="-mt-6 w-13 h-13 rounded-full bg-gradient-to-tr from-[#5EA38C] to-[#6E9FE0] text-white shadow-lg shadow-[#5EA38C]/35 flex items-center justify-center active:scale-95 transition"
+              aria-label="Quick add expense"
+            >
+              <Plus className="w-6 h-6" />
+            </button>
+          </div>
+
+          {navItems.slice(2).map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex flex-col items-center py-1 text-[10px] font-semibold transition ${
+                  active ? 'text-[#5EA38C]' : 'text-[#647084] dark:text-[#9AA5B8]'
+                }`}
+              >
+                <Icon className="w-5 h-5 mb-0.5" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      <QuickAddModal
+        open={quickAddOpen}
+        onClose={() => setQuickAddOpen(false)}
+        categories={store.categories}
+        editingExpense={editingExpense}
+        prefill={prefill}
+        onSave={handleSaveExpense}
+        uploadReceipt={store.uploadReceipt}
+      />
+
+      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
+    </div>
+  );
+}
+
+export default App;

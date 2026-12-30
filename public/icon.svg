@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#72C4A8" />
+      <stop offset="50%" stop-color="#76A8E8" />
+      <stop offset="100%" stop-color="#AE98F0" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="120" fill="url(#bg)" />
+  <rect x="90" y="130" width="324" height="255" rx="48" fill="#FFFFFF" fill-opacity="0.97" />
+  <path d="M90 178 C90 151 111 130 138 130 H366 C393 130 414 151 414 178 V198 H90 Z" fill="#E6F4EE" />
+  <rect x="122" y="222" width="124" height="15" rx="7.5" fill="#E0E8F5" />
+  <rect x="122" y="252" width="93" height="13" rx="6.5" fill="#EEEAFF" />
+  <circle cx="328" cy="283" r="64" fill="#FFC66C" stroke="#FFECBE" stroke-width="6" />
+  <text x="328" y="305" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="68" font-weight="800" fill="#7A420C">₹</text>
+  <path d="M388 76 L395 92 L411 99 L395 106 L388 122 L381 106 L365 99 L381 92 Z" fill="#FFFFFF" fill-opacity="0.92" />
+</svg>

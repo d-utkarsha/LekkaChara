@@ -1,0 +1,457 @@
+import { useMemo, useState } from 'react';
+import {
+  Calendar,
+  ClipboardPaste,
+  Edit3,
+  Image as ImageIcon,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { PASTEL_STYLES } from '../lib/constants';
+import { formatINR, getDaysInMonth, parseYearMonth } from '../lib/finance';
+import type { Category, Expense, MonthlyBudget } from '../types';
+import { MonthYearPicker } from './MonthYearPicker';
+
+interface ExpensesSectionProps {
+  expenses: Expense[];
+  categories: Category[];
+  selectedYM: string;
+  onChangeYM: (ym: string) => void;
+  budgetConfig: MonthlyBudget;
+  hideAmounts: boolean;
+  onOpenAdd: (prefill?: Partial<Omit<Expense, 'id' | 'createdAt'>>) => void;
+  onEdit: (expense: Expense) => void;
+  onDelete: (id: string) => void;
+  getReceiptSignedUrl: (path: string) => Promise<string | null>;
+}
+
+export function ExpensesSection({
+  expenses,
+  categories,
+  selectedYM,
+  onChangeYM,
+  budgetConfig,
+  hideAmounts,
+  onOpenAdd,
+  onEdit,
+  onDelete,
+  getReceiptSignedUrl,
+}: ExpensesSectionProps) {
+  const [search, setSearch] = useState('');
+  const [catFilter, setCatFilter] = useState<string>('All');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'daily' | 'extra'>('all');
+  const [showCalendar, setShowCalendar] = useState(true);
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+
+  const { year, monthIndex0, label } = parseYearMonth(selectedYM);
+  const daysInMonth = getDaysInMonth(year, monthIndex0);
+  const firstWeekday = new Date(year, monthIndex0, 1).getDay();
+
+  const monthExpenses = useMemo(
+    () => expenses.filter((e) => e.expenseDate.startsWith(selectedYM)),
+    [expenses, selectedYM]
+  );
+
+  const dailyTotals = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const e of monthExpenses) {
+      if (e.isExtra && !budgetConfig.includeExtra) continue;
+      const d = Number(e.expenseDate.slice(8, 10));
+      map.set(d, (map.get(d) || 0) + e.amount);
+    }
+    return map;
+  }, [monthExpenses, budgetConfig.includeExtra]);
+
+  const regularTotal = useMemo(
+    () => monthExpenses.filter((e) => !e.isExtra).reduce((s, e) => s + e.amount, 0),
+    [monthExpenses]
+  );
+  const extraTotal = useMemo(
+    () => monthExpenses.filter((e) => e.isExtra).reduce((s, e) => s + e.amount, 0),
+    [monthExpenses]
+  );
+
+  const dailyTarget = budgetConfig.budgetAmount / Math.max(1, daysInMonth);
+
+  const filteredExpenses = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return monthExpenses
+      .filter((e) => {
+        if (catFilter !== 'All' && e.categoryName !== catFilter) return false;
+        if (typeFilter === 'daily' && e.isExtra) return false;
+        if (typeFilter === 'extra' && !e.isExtra) return false;
+        if (selectedDay !== null && Number(e.expenseDate.slice(8, 10)) !== selectedDay) return false;
+        if (q) {
+          const hay = `${e.categoryName} ${e.note} ${e.paymentMethod} ${e.tags.join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate) || b.createdAt.localeCompare(a.createdAt));
+  }, [monthExpenses, catFilter, typeFilter, selectedDay, search]);
+
+  const groupedByDate = useMemo(() => {
+    const groups: { date: string; items: Expense[]; total: number }[] = [];
+    const map = new Map<string, Expense[]>();
+    for (const e of filteredExpenses) {
+      const list = map.get(e.expenseDate) || [];
+      list.push(e);
+      map.set(e.expenseDate, list);
+    }
+    for (const [date, items] of map.entries()) {
+      groups.push({
+        date,
+        items,
+        total: items.reduce((s, i) => s + i.amount, 0),
+      });
+    }
+    return groups;
+  }, [filteredExpenses]);
+
+  const handleOpenReceipt = async (e: Expense) => {
+    if (e.receiptDataUrl) {
+      setReceiptPreview(e.receiptDataUrl);
+      return;
+    }
+    if (e.receiptPath) {
+      const signed = await getReceiptSignedUrl(e.receiptPath);
+      if (signed) setReceiptPreview(signed);
+    }
+  };
+
+  const catStyleFor = (name: string) => {
+    const cat = categories.find((c) => c.name === name);
+    const style = PASTEL_STYLES[cat?.color ?? 'slate'] ?? PASTEL_STYLES.slate;
+    return { icon: cat?.icon ?? '💳', style };
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Top Month Hero Card */}
+      <div className="rounded-3xl pastel-hero-light p-5 shadow-xs border border-black/5 dark:border-white/8">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <p className="text-xs font-semibold text-[#5EA38C]">Monthly Spend</p>
+            <h2 className="font-display text-2xl font-bold text-[#171C26] dark:text-white">{label}</h2>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <MonthYearPicker
+              value={selectedYM}
+              onChange={(ym) => {
+                setSelectedDay(null);
+                onChangeYM(ym);
+              }}
+              expenses={expenses}
+            />
+            <button
+              type="button"
+              onClick={() => setShowCalendar((s) => !s)}
+              className={`p-2 rounded-2xl transition border border-black/5 dark:border-white/10 ${
+                showCalendar
+                  ? 'bg-[#E6F4EE] text-[#2D755C] dark:bg-[#1E332B] dark:text-[#84D1B5]'
+                  : 'bg-white/90 dark:bg-[#1F2636] text-[#647084]'
+              }`}
+              title="Toggle Calendar Heatmap"
+            >
+              <Calendar className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2.5">
+          <div className="rounded-2xl bg-[#E6F4EE]/90 dark:bg-[#1E332B]/80 p-3 border border-[#BCE2D2]/50 dark:border-transparent">
+            <span className="text-[11px] font-semibold text-[#2D755C] dark:text-[#84D1B5]">Daily</span>
+            <p className="text-base sm:text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+              {formatINR(regularTotal, hideAmounts)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#EFEAFF]/90 dark:bg-[#2B2542]/80 p-3 border border-[#D4C8FA]/50 dark:border-transparent">
+            <span className="text-[11px] font-semibold text-[#6248B5] dark:text-[#C5B6FF]">Extra</span>
+            <p className="text-base sm:text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+              {formatINR(extraTotal, hideAmounts)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#E8F2FF]/90 dark:bg-[#1E2E45]/80 p-3 border border-[#C3DCFC]/50 dark:border-transparent">
+            <span className="text-[11px] font-semibold text-[#2E64AD] dark:text-[#8FC0FF]">Grand Total</span>
+            <p className="text-base sm:text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+              {formatINR(regularTotal + extraTotal, hideAmounts)}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2 mt-4">
+          <button
+            type="button"
+            onClick={() => onOpenAdd()}
+            className="flex-1 min-w-[140px] py-2.5 px-4 rounded-2xl bg-[#5EA38C] hover:bg-[#4e8f79] text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs transition"
+          >
+            <Plus className="w-4 h-4" /> Add Expense
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenAdd({ paymentMethod: 'BHIM UPI' })}
+            className="py-2.5 px-4 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold flex items-center gap-1.5 transition"
+          >
+            <ClipboardPaste className="w-3.5 h-3.5" /> BHIM / UPI Quick Fill
+          </button>
+        </div>
+      </div>
+
+      {/* Calendar Heatmap */}
+      {showCalendar && (
+        <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 sm:p-5 shadow-xs border border-black/5 dark:border-white/5">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <span className="font-display text-xs font-bold text-[#171C26] dark:text-white">
+                Daily Spend Heatmap ({daysInMonth} days)
+              </span>
+              {selectedDay !== null && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDay(null)}
+                  className="px-2 py-0.5 rounded-full bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF] text-[11px] font-semibold"
+                >
+                  Day {selectedDay} ✕
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2 text-[10px] text-[#647084] dark:text-[#9AA5B8]">
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#5EA38C]" /> Low</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#E5A93C]" /> Warm</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#E27D9E]" /> High</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-semibold text-[#9AA5B8] mb-1.5">
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+              <div key={d}>{d}</div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-1.5">
+            {Array.from({ length: firstWeekday }).map((_, idx) => (
+              <div key={`pad-${idx}`} />
+            ))}
+            {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
+              const amt = dailyTotals.get(day) || 0;
+              const isSelected = selectedDay === day;
+              let tone = 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#647084] dark:text-[#9AA5B8]';
+              if (amt > 0 && amt <= dailyTarget) {
+                tone = 'bg-[#E6F4EE] dark:bg-[#1E332B] text-[#2D755C] dark:text-[#84D1B5]';
+              } else if (amt > dailyTarget && amt <= dailyTarget * 1.6) {
+                tone = 'bg-[#FFF5DF] dark:bg-[#382F1B] text-[#A66E12] dark:text-[#F5CC7A]';
+              } else if (amt > dailyTarget * 1.6) {
+                tone = 'bg-[#FFEAF1] dark:bg-[#3B222C] text-[#B5436B] dark:text-[#FF9EBF]';
+              }
+
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  onClick={() => setSelectedDay(isSelected ? null : day)}
+                  className={`rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center transition ${tone} ${
+                    isSelected ? 'ring-2 ring-[#5EA38C] scale-105' : 'hover:opacity-85'
+                  }`}
+                >
+                  <span className="text-[11px] font-semibold">{day}</span>
+                  <span className="text-[9px] tabular-nums truncate max-w-full">
+                    {amt > 0 ? (hideAmounts ? '••' : `₹${Math.round(amt)}`) : '·'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Search & Filters */}
+      <div className="space-y-2.5">
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9AA5B8]" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search food, Zomato, #tag, UPI..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white dark:bg-[#161B26] text-xs outline-none border border-black/5 dark:border-white/5"
+            />
+          </div>
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value as 'all' | 'daily' | 'extra')}
+            className="px-3 py-2.5 rounded-2xl bg-white dark:bg-[#161B26] text-xs font-semibold outline-none border border-black/5 dark:border-white/5"
+          >
+            <option value="all">All Types</option>
+            <option value="daily">Daily Only</option>
+            <option value="extra">Extra Only</option>
+          </select>
+        </div>
+
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          <button
+            type="button"
+            onClick={() => setCatFilter('All')}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition ${
+              catFilter === 'All'
+                ? 'bg-[#171C26] text-white dark:bg-white dark:text-[#171C26]'
+                : 'bg-white dark:bg-[#161B26] text-[#647084] dark:text-[#9AA5B8]'
+            }`}
+          >
+            All Categories
+          </button>
+          {categories.map((cat) => {
+            const style = PASTEL_STYLES[cat.color] ?? PASTEL_STYLES.slate;
+            const active = catFilter === cat.name;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCatFilter(cat.name)}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap flex items-center gap-1 transition ${
+                  active
+                    ? `${style.bg} ${style.darkBg} ${style.text} ${style.darkText} ring-2 ${style.ring}`
+                    : 'bg-white dark:bg-[#161B26] text-[#647084] dark:text-[#9AA5B8]'
+                }`}
+              >
+                <span>{cat.icon}</span>
+                <span>{cat.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Expense List */}
+      {groupedByDate.length === 0 ? (
+        <div className="rounded-3xl bg-white dark:bg-[#161B26] p-8 text-center border border-black/5 dark:border-white/5">
+          <div className="w-12 h-12 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B] text-[#5EA38C] flex items-center justify-center mx-auto mb-3">
+            <Sparkles className="w-6 h-6" />
+          </div>
+          <p className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+            No expenses here yet
+          </p>
+          <p className="text-xs text-[#647084] dark:text-[#9AA5B8] mt-1">
+            Tap “Add Expense” or import your 2026 Excel sheet in Analytics.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {groupedByDate.map((group) => (
+            <div
+              key={group.date}
+              className="rounded-3xl bg-white dark:bg-[#161B26] p-4 shadow-xs border border-black/5 dark:border-white/5"
+            >
+              <div className="flex items-center justify-between pb-2.5 mb-2 border-b border-black/5 dark:border-white/5">
+                <span className="text-xs font-semibold text-[#647084] dark:text-[#9AA5B8]">
+                  {new Date(`${group.date}T00:00:00`).toLocaleDateString('en-IN', {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'short',
+                  })}
+                </span>
+                <span className="text-xs font-bold tabular-nums text-[#171C26] dark:text-white">
+                  {formatINR(group.total, hideAmounts)}
+                </span>
+              </div>
+
+              <div className="divide-y divide-black/5 dark:divide-white/5">
+                {group.items.map((item) => {
+                  const { icon, style } = catStyleFor(item.categoryName);
+                  return (
+                    <div key={item.id} className="py-2.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`w-10 h-10 rounded-2xl shrink-0 flex items-center justify-center text-base ${style.bg} ${style.darkBg}`}
+                        >
+                          {icon}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-sm font-semibold text-[#171C26] dark:text-white truncate">
+                              {item.note || item.categoryName}
+                            </span>
+                            {item.isExtra && (
+                              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF]">
+                                Extra
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#647084] dark:text-[#9AA5B8]">
+                            <span>{item.categoryName}</span>
+                            <span>•</span>
+                            <span>{item.paymentMethod}</span>
+                            {item.tags.map((t) => (
+                              <span key={t} className="text-[#5EA38C]">
+                                #{t}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-sm font-bold tabular-nums text-[#171C26] dark:text-white mr-1">
+                          {formatINR(item.amount, hideAmounts)}
+                        </span>
+                        {(item.receiptDataUrl || item.receiptPath) && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReceipt(item)}
+                            className="p-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-[#6E9FE0]"
+                            title="View receipt"
+                          >
+                            <ImageIcon className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onEdit(item)}
+                          className="p-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-[#647084]"
+                          title="Edit"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDelete(item.id)}
+                          className="p-1.5 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-500"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {receiptPreview && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          onClick={() => setReceiptPreview(null)}
+        >
+          <div className="relative max-w-md w-full bg-white dark:bg-[#161B26] rounded-3xl p-3">
+            <button
+              type="button"
+              onClick={() => setReceiptPreview(null)}
+              className="absolute top-4 right-4 p-2 rounded-full bg-black/50 text-white"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <img src={receiptPreview} alt="Receipt" className="w-full rounded-2xl max-h-[75vh] object-contain" />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
