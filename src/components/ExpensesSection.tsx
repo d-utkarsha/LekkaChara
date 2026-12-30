@@ -5,6 +5,7 @@ import {
   Edit3,
   Gauge,
   Image as ImageIcon,
+  LayoutGrid,
   Plus,
   Receipt,
   Search,
@@ -33,6 +34,7 @@ interface ExpensesSectionProps {
   onEdit: (expense: Expense) => void;
   onDelete: (id: string) => void;
   onJumpToBudget: () => void;
+  onOpenWidget?: () => void;
   getReceiptSignedUrl: (path: string) => Promise<string | null>;
 }
 
@@ -47,6 +49,7 @@ export function ExpensesSection({
   onEdit,
   onDelete,
   onJumpToBudget,
+  onOpenWidget,
   getReceiptSignedUrl,
 }: ExpensesSectionProps) {
   const [search, setSearch] = useState('');
@@ -186,13 +189,27 @@ export function ExpensesSection({
               }}
               expenses={expenses}
             />
+            {onOpenWidget && (
+              <button
+                type="button"
+                onClick={() => {
+                  playPopTick(settings.soundEffects);
+                  onOpenWidget();
+                }}
+                className="p-2 rounded-2xl transition border border-black/5 dark:border-white/10 bg-white/90 dark:bg-[#1F2636] text-[#586377] tactile-press"
+                title="Open Daily Mini-Widget"
+                aria-label="Open Daily Mini-Widget"
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
                 playPopTick(settings.soundEffects);
                 setShowCalendar((s) => !s);
               }}
-              className={`p-2 rounded-2xl transition border border-black/5 dark:border-white/10 ${
+              className={`p-2 rounded-2xl transition border border-black/5 dark:border-white/10 tactile-press ${
                 showCalendar
                   ? 'accent-soft-pill'
                   : 'bg-white/90 dark:bg-[#1F2636] text-[#586377]'
@@ -204,22 +221,28 @@ export function ExpensesSection({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
-          <div className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/85 p-3.5 border border-[#BCE2D2]/60 dark:border-transparent">
-            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5]">Daily</span>
-            <p className="font-num text-lg sm:text-xl font-bold tabular-nums text-[#141923] dark:text-white mt-1">
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+          <div className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/85 p-3 sm:p-3.5 border border-[#BCE2D2]/60 dark:border-transparent flex flex-col justify-between min-w-0">
+            <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate block">
+              Daily
+            </span>
+            <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
               {formatINR(regularTotal, hideAmounts, decimals, sym)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#EFEAFF]/95 dark:bg-[#2B2542]/85 p-3.5 border border-[#D4C8FA]/60 dark:border-transparent">
-            <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF]">Extra</span>
-            <p className="font-num text-lg sm:text-xl font-bold tabular-nums text-[#141923] dark:text-white mt-1">
+          <div className="rounded-2xl bg-[#EFEAFF]/95 dark:bg-[#2B2542]/85 p-3 sm:p-3.5 border border-[#D4C8FA]/60 dark:border-transparent flex flex-col justify-between min-w-0">
+            <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
+              Extra
+            </span>
+            <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
               {formatINR(extraTotal, hideAmounts, decimals, sym)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/85 p-3.5 border border-[#C3DCFC]/60 dark:border-transparent">
-            <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF]">Grand Total</span>
-            <p className="font-num text-lg sm:text-xl font-bold tabular-nums text-[#141923] dark:text-white mt-1">
+          <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/85 p-3 sm:p-3.5 border border-[#C3DCFC]/60 dark:border-transparent flex flex-col justify-between min-w-0">
+            <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate block">
+              Total
+            </span>
+            <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
               {formatINR(regularTotal + extraTotal, hideAmounts, decimals, sym)}
             </p>
           </div>
@@ -228,42 +251,48 @@ export function ExpensesSection({
         {/* Short Budget Pace Strip (Max Allowed / Day & Daily Avg) */}
         <button
           type="button"
-          onClick={onJumpToBudget}
-          className="mt-3 w-full px-3.5 py-2.5 rounded-2xl bg-white/85 dark:bg-[#1F2636]/90 border border-black/[0.05] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs hover:opacity-90 transition"
+          onClick={() => {
+            playPopTick(settings.soundEffects);
+            onJumpToBudget();
+          }}
+          className="mt-3 block w-full text-left px-3.5 py-3 rounded-2xl bg-white/85 dark:bg-[#1F2636]/90 border border-black/[0.05] dark:border-white/[0.08] text-xs hover:opacity-95 tactile-press"
           title="Open Budget details"
         >
-          <span className="flex items-center gap-1.5 font-semibold text-[#586377] dark:text-[#A6B1C4]">
-            <Gauge className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
-            <span>
-              Max/Day:{' '}
-              <strong className="font-num text-[#256750] dark:text-[#84D1B5]">
-                {formatINR(budgetStats.maxAllowedPerDay, hideAmounts, decimals, sym)}
+          <div className="grid grid-cols-2 gap-3 items-center">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Gauge className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+              <div className="min-w-0 leading-snug">
+                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#586377] dark:text-[#A6B1C4] whitespace-nowrap">
+                  Max Allowed / Day
+                </span>
+                <strong className="font-num text-xs sm:text-sm text-[#256750] dark:text-[#84D1B5] whitespace-nowrap block">
+                  {formatINR(budgetStats.maxAllowedPerDay, hideAmounts, decimals, sym)}
+                </strong>
+              </div>
+            </div>
+            <div className="min-w-0 text-right leading-snug">
+              <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#586377] dark:text-[#A6B1C4] whitespace-nowrap">
+                Daily Avg ({formatINR(budgetStats.targetDaily, hideAmounts, 0, sym)} goal)
+              </span>
+              <strong className="font-num text-xs sm:text-sm text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap block">
+                {formatINR(budgetStats.dailyAverage, hideAmounts, decimals, sym)}
               </strong>
-            </span>
-          </span>
-          <span className="font-semibold text-[#586377] dark:text-[#A6B1C4]">
-            Daily Avg:{' '}
-            <strong className="font-num text-[#25589E] dark:text-[#8FC0FF]">
-              {formatINR(budgetStats.dailyAverage, hideAmounts, decimals, sym)}
-            </strong>{' '}
-            <span className="font-num opacity-75">
-              / {formatINR(budgetStats.targetDaily, hideAmounts, decimals, sym)} goal
-            </span>
-          </span>
+            </div>
+          </div>
         </button>
 
         <div className="flex flex-wrap gap-2 mt-4">
           <button
             type="button"
             onClick={() => onOpenAdd()}
-            className="flex-1 min-w-[140px] py-2.5 px-4 rounded-2xl accent-btn text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs"
+            className="flex-1 min-w-[140px] py-2.5 px-4 rounded-2xl accent-btn text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs tactile-press"
           >
             <Plus className="w-4 h-4" /> Add Expense
           </button>
           <button
             type="button"
             onClick={() => onOpenAdd({ paymentMethod: settings.defaultPaymentMethod })}
-            className="py-2.5 px-4 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold flex items-center gap-1.5 transition active:scale-[0.97]"
+            className="py-2.5 px-4 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold flex items-center gap-1.5 tactile-press"
           >
             <ClipboardPaste className="w-3.5 h-3.5" /> BHIM / UPI Quick Fill
           </button>

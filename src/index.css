@@ -166,6 +166,24 @@ h3 {
   animation: chimePop 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+.tactile-press {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease, box-shadow 0.2s ease;
+}
+.tactile-press:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet-up,
+  .animate-card-in,
+  .animate-chime-pop {
+    animation: none !important;
+  }
+  .tactile-press:active {
+    transform: none !important;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

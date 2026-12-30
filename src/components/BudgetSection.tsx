@@ -8,6 +8,7 @@ import {
   syncBudgetFromDaily,
   syncDailyFromBudget,
 } from '../lib/finance';
+import { playPopTick } from '../lib/sound';
 import type {
   AppSettings,
   Category,
@@ -210,17 +211,17 @@ export function BudgetSection({
     <div className="space-y-5 animate-card-in">
       {/* TOP HIGHLIGHTED HERO STRIP: Max Allowed/Day & Daily Average */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="rounded-3xl bg-gradient-to-br from-[#E6F4EE] via-[#EFF9F5] to-[#E8F2FF] dark:from-[#182E26] dark:via-[#192829] dark:to-[#1A2538] p-5 sm:p-6 shadow-sm border-2 border-[#5EA38C]/35 dark:border-[#84D1B5]/25">
-          <div className="flex items-center justify-between">
-            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5]">
-              Max Allowed / Day (To Stay On Budget)
+        <div className="rounded-3xl bg-gradient-to-br from-[#E6F4EE] via-[#EFF9F5] to-[#E8F2FF] dark:from-[#182E26] dark:via-[#192829] dark:to-[#1A2538] p-5 sm:p-6 shadow-sm border-2 border-[#5EA38C]/35 dark:border-[#84D1B5]/25 flex flex-col justify-between min-w-0 tactile-press">
+          <div className="flex items-center justify-between gap-2">
+            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] truncate">
+              Max Allowed / Day
             </span>
-            <Sparkles className="w-4 h-4 text-[#5EA38C]" />
+            <Sparkles className="w-4 h-4 text-[#5EA38C] shrink-0" />
           </div>
-          <p className="font-num text-3xl sm:text-4xl font-bold tabular-nums text-[#141923] dark:text-white mt-2">
+          <p className="font-num text-[clamp(1.65rem,5vw,2.25rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2.5">
             {formatINR(stats.maxAllowedPerDay, hideAmounts, decimals, sym)}
           </p>
-          <p className="text-xs font-medium text-[#256750]/90 dark:text-[#84D1B5]/90 mt-1.5">
+          <p className="text-xs font-medium text-[#256750]/90 dark:text-[#84D1B5]/90 mt-2">
             Target baseline:{' '}
             <strong className="font-num">
               {formatINR(stats.targetDaily, hideAmounts, decimals, sym)}/day
@@ -229,13 +230,13 @@ export function BudgetSection({
           </p>
         </div>
 
-        <div className="rounded-3xl bg-gradient-to-br from-[#E8F2FF] via-[#F2F6FF] to-[#EFEAFF] dark:from-[#1A263A] dark:via-[#1D243A] dark:to-[#241E38] p-5 sm:p-6 shadow-sm border-2 border-[#6E9FE0]/35 dark:border-[#8FC0FF]/25">
-          <div className="flex items-center justify-between">
-            <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF]">
+        <div className="rounded-3xl bg-gradient-to-br from-[#E8F2FF] via-[#F2F6FF] to-[#EFEAFF] dark:from-[#1A263A] dark:via-[#1D243A] dark:to-[#241E38] p-5 sm:p-6 shadow-sm border-2 border-[#6E9FE0]/35 dark:border-[#8FC0FF]/25 flex flex-col justify-between min-w-0 tactile-press">
+          <div className="flex items-center justify-between gap-2">
+            <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] truncate">
               Actual Daily Average
             </span>
             <span
-              className={`px-2 py-0.5 rounded-full font-label text-[10px] font-bold ${
+              className={`px-2 py-0.5 rounded-full font-label text-[10px] font-bold shrink-0 ${
                 stats.dailyAverage <= stats.targetDaily + 0.01
                   ? 'bg-[#E6F4EE] text-[#256750] dark:bg-[#1E332B] dark:text-[#84D1B5]'
                   : 'bg-[#FFEAF1] text-[#A8385E] dark:bg-[#3B222C] dark:text-[#FF9EBF]'
@@ -244,10 +245,10 @@ export function BudgetSection({
               {stats.dailyAverage <= stats.targetDaily + 0.01 ? 'On Target' : 'Above Pace'}
             </span>
           </div>
-          <p className="font-num text-3xl sm:text-4xl font-bold tabular-nums text-[#141923] dark:text-white mt-2">
+          <p className="font-num text-[clamp(1.65rem,5vw,2.25rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2.5">
             {formatINR(stats.dailyAverage, hideAmounts, decimals, sym)}
           </p>
-          <p className="text-xs font-medium text-[#25589E]/90 dark:text-[#8FC0FF]/90 mt-1.5">
+          <p className="text-xs font-medium text-[#25589E]/90 dark:text-[#8FC0FF]/90 mt-2">
             Over {stats.daysElapsed} elapsed day{stats.daysElapsed === 1 ? '' : 's'} in {label}
           </p>
         </div>
@@ -397,8 +398,11 @@ export function BudgetSection({
                 </span>
                 <button
                   type="button"
-                  onClick={openMutualEditor}
-                  className="font-semibold hover:underline"
+                  onClick={() => {
+                    playPopTick(settings.soundEffects);
+                    openMutualEditor();
+                  }}
+                  className="font-semibold hover:underline tactile-press"
                   style={{ color: 'var(--accent-primary)' }}
                 >
                   Edit Budget / Daily Target
@@ -445,27 +449,27 @@ export function BudgetSection({
       </div>
 
       {/* Secondary Bento Row: Spent This Month & Today's Spend */}
-      <div className="grid grid-cols-2 gap-4">
-        <div className="rounded-3xl bg-[#EFEAFF]/80 dark:bg-[#241E38] p-5 shadow-xs border border-[#D4C8FA]/60 dark:border-white/5">
-          <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF]">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
+        <div className="rounded-3xl bg-[#EFEAFF]/80 dark:bg-[#241E38] p-4 sm:p-5 shadow-xs border border-[#D4C8FA]/60 dark:border-white/5 flex flex-col justify-between min-w-0">
+          <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
             Spent This Month
           </span>
-          <p className="font-num text-xl sm:text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
+          <p className="font-num text-[clamp(1.1rem,4.2vw,1.5rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
             {formatINR(stats.trackedSpent, hideAmounts, decimals, sym)}
           </p>
-          <p className="text-[11px] text-[#563DA8]/85 dark:text-[#C5B6FF]/85 mt-1">
-            Extra separate: {formatINR(stats.extraSpent, hideAmounts, decimals, sym)}
+          <p className="text-[11px] text-[#563DA8]/85 dark:text-[#C5B6FF]/85 mt-1.5 truncate">
+            Extra: {formatINR(stats.extraSpent, hideAmounts, decimals, sym)}
           </p>
         </div>
 
-        <div className="rounded-3xl bg-[#FFEFE6]/85 dark:bg-[#2F211B] p-5 shadow-xs border border-[#F7CBB2]/60 dark:border-white/5">
-          <span className="type-eyebrow text-[#A84D24] dark:text-[#FFB08A]">
+        <div className="rounded-3xl bg-[#FFEFE6]/85 dark:bg-[#2F211B] p-4 sm:p-5 shadow-xs border border-[#F7CBB2]/60 dark:border-white/5 flex flex-col justify-between min-w-0">
+          <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#A84D24] dark:text-[#FFB08A] whitespace-nowrap truncate block">
             Today’s Spend
           </span>
-          <p className="font-num text-xl sm:text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
+          <p className="font-num text-[clamp(1.1rem,4.2vw,1.5rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
             {formatINR(stats.todaySpent, hideAmounts, decimals, sym)}
           </p>
-          <p className="text-[11px] text-[#A84D24]/90 dark:text-[#FFB08A]/90 font-medium mt-1">
+          <p className="text-[11px] text-[#A84D24]/90 dark:text-[#FFB08A]/90 font-medium mt-1.5 truncate">
             {stats.todaySpent <= stats.maxAllowedPerDay
               ? 'Within safe limit'
               : 'Above today’s allowance'}

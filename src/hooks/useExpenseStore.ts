@@ -10,7 +10,13 @@ import {
   syncDailyFromBudget,
   toYearMonth,
 } from '../lib/finance';
-import { playSaveChime, playSettleFanfare, playUndoTone } from '../lib/sound';
+import {
+  playDeleteTone,
+  playMilestoneChime,
+  playSaveChime,
+  playSettleFanfare,
+  playUndoTone,
+} from '../lib/sound';
 import { supabase } from '../lib/supabase';
 import type {
   AppSettings,
@@ -691,9 +697,13 @@ export function useExpenseStore() {
       const stats = computeMonthBudgetStats(nextExpenses, ym, budgetCfg);
       const sym = cur.settings.currencySymbol;
       const dec = cur.settings.showDecimals ? 2 : 0;
+      const paceBadge =
+        stats.todaySpent <= stats.targetDaily
+          ? 'On goal today ✨'
+          : `Today: ${formatINR(stats.todaySpent, cur.settings.hideAmounts, dec, sym)}`;
       const detail =
         stats.amountLeft >= 0
-          ? `Max allowed today: ${formatINR(stats.maxAllowedPerDay, cur.settings.hideAmounts, dec, sym)}/day • Daily avg: ${formatINR(stats.dailyAverage, cur.settings.hideAmounts, dec, sym)}`
+          ? `Max/day: ${formatINR(stats.maxAllowedPerDay, cur.settings.hideAmounts, dec, sym)} • ${paceBadge}`
           : `Over monthly budget by ${formatINR(Math.abs(stats.amountLeft), cur.settings.hideAmounts, dec, sym)}`;
 
       await runCloudOp(
@@ -843,6 +853,7 @@ export function useExpenseStore() {
         ...prev,
         expenses: prev.expenses.filter((e) => e.id !== id),
       }));
+      playDeleteTone(snapshotRef.current.settings.soundEffects);
       await runCloudOp({ table: 'expenses', action: 'delete', matchId: id }, user);
 
       if (deleted) {
@@ -897,7 +908,7 @@ export function useExpenseStore() {
           settings: nextSettings,
         };
       });
-      playSaveChime(snapshotRef.current.settings.soundEffects);
+      playMilestoneChime(snapshotRef.current.settings.soundEffects);
 
       if (supabase && user) {
         await supabase.from('monthly_budgets').upsert(

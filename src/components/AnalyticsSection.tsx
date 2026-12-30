@@ -18,6 +18,7 @@ import { FileSpreadsheet, Upload } from 'lucide-react';
 import { MONTH_NAMES, PASTEL_STYLES } from '../lib/constants';
 import { formatINR, getDaysInMonth, parseYearMonth } from '../lib/finance';
 import { importWorkbookOrCsv } from '../lib/parsers';
+import { playPopTick } from '../lib/sound';
 import type { AppSettings, Category, Expense, MonthlyBudget } from '../types';
 import { ExportBar } from './ExportBar';
 import { MonthYearPicker } from './MonthYearPicker';
@@ -192,8 +193,11 @@ export function AnalyticsSection({
                 <button
                   key={y}
                   type="button"
-                  onClick={() => onChangeYM(`${y}-${selectedYM.slice(5, 7)}`)}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-semibold transition ${
+                  onClick={() => {
+                    playPopTick(settings.soundEffects);
+                    onChangeYM(`${y}-${selectedYM.slice(5, 7)}`);
+                  }}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-semibold tactile-press ${
                     y === activeYear
                       ? 'accent-btn shadow-xs'
                       : 'text-[#647084] dark:text-[#9AA5B8]'
@@ -207,35 +211,35 @@ export function AnalyticsSection({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="rounded-2xl bg-[#E8F2FF]/85 dark:bg-[#1A263A] p-3.5">
-            <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF]">
+          <div className="rounded-2xl bg-[#E8F2FF]/85 dark:bg-[#1A263A] p-3.5 flex flex-col justify-between min-w-0">
+            <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate block">
               Year Total
             </span>
-            <p className="font-num text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
+            <p className="font-num text-[clamp(1rem,3.6vw,1.2rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
               {formatINR(yearSummary.totalYear, hideAmounts, decimals, curSymbol)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#EFEAFF]/85 dark:bg-[#241E38] p-3.5">
-            <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF]">
+          <div className="rounded-2xl bg-[#EFEAFF]/85 dark:bg-[#241E38] p-3.5 flex flex-col justify-between min-w-0">
+            <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
               Active Mo Avg
             </span>
-            <p className="font-num text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
+            <p className="font-num text-[clamp(1rem,3.6vw,1.2rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
               {formatINR(yearSummary.avgActiveMonth, hideAmounts, decimals, curSymbol)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#FFEAF1]/85 dark:bg-[#3B222C]/75 p-3.5">
-            <span className="type-eyebrow text-[#A8385E] dark:text-[#FF9EBF]">
+          <div className="rounded-2xl bg-[#FFEAF1]/85 dark:bg-[#3B222C]/75 p-3.5 flex flex-col justify-between min-w-0">
+            <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#A8385E] dark:text-[#FF9EBF] whitespace-nowrap truncate block">
               Highest ({yearSummary.totalYear > 0 ? yearSummary.highest.fullName.slice(0, 3) : '—'})
             </span>
-            <p className="font-num text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
+            <p className="font-num text-[clamp(1rem,3.6vw,1.2rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
               {formatINR(yearSummary.highest.total, hideAmounts, decimals, curSymbol)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#E6F4EE]/85 dark:bg-[#1E332B]/75 p-3.5">
-            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5]">
+          <div className="rounded-2xl bg-[#E6F4EE]/85 dark:bg-[#1E332B]/75 p-3.5 flex flex-col justify-between min-w-0">
+            <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate block">
               Lowest ({yearSummary.totalYear > 0 ? yearSummary.lowest.fullName.slice(0, 3) : '—'})
             </span>
-            <p className="font-num text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
+            <p className="font-num text-[clamp(1rem,3.6vw,1.2rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
               {formatINR(yearSummary.lowest.total, hideAmounts, decimals, curSymbol)}
             </p>
           </div>

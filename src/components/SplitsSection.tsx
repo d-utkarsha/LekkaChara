@@ -860,35 +860,35 @@ export function SplitsSection({
           {subTab === 'analysis' && splitAnalytics && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div className="rounded-3xl bg-[#EFEAFF]/80 dark:bg-[#241E38] p-3.5">
-                  <span className="text-[11px] font-semibold text-[#6248B5] dark:text-[#C5B6FF]">
+                <div className="rounded-3xl bg-[#EFEAFF]/80 dark:bg-[#241E38] p-3.5 flex flex-col justify-between min-w-0">
+                  <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#6248B5] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
                     Total Group Spend
                   </span>
-                  <p className="font-display text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+                  <p className="font-num text-[clamp(1rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#171C26] dark:text-white mt-2">
                     {formatINR(summary.totalGroupSpend, hideAmounts, decimals, curSymbol)}
                   </p>
                 </div>
-                <div className="rounded-3xl bg-[#E8F2FF]/80 dark:bg-[#1A263A] p-3.5">
-                  <span className="text-[11px] font-semibold text-[#2E64AD] dark:text-[#8FC0FF]">
+                <div className="rounded-3xl bg-[#E8F2FF]/80 dark:bg-[#1A263A] p-3.5 flex flex-col justify-between min-w-0">
+                  <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#2E64AD] dark:text-[#8FC0FF] whitespace-nowrap truncate block">
                     Bills Logged
                   </span>
-                  <p className="font-display text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+                  <p className="font-num text-[clamp(1rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#171C26] dark:text-white mt-2">
                     {splitAnalytics.billCount}
                   </p>
                 </div>
-                <div className="rounded-3xl bg-[#E6F4EE]/80 dark:bg-[#182B25] p-3.5">
-                  <span className="text-[11px] font-semibold text-[#2D755C] dark:text-[#84D1B5]">
+                <div className="rounded-3xl bg-[#E6F4EE]/80 dark:bg-[#182B25] p-3.5 flex flex-col justify-between min-w-0">
+                  <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#2D755C] dark:text-[#84D1B5] whitespace-nowrap truncate block">
                     Avg / Bill
                   </span>
-                  <p className="font-display text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
+                  <p className="font-num text-[clamp(1rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#171C26] dark:text-white mt-2">
                     {formatINR(splitAnalytics.avgPerBill, hideAmounts, decimals, curSymbol)}
                   </p>
                 </div>
-                <div className="rounded-3xl bg-[#FFEFE6]/80 dark:bg-[#2F211B] p-3.5">
-                  <span className="text-[11px] font-semibold text-[#B8572A] dark:text-[#FFB08A]">
+                <div className="rounded-3xl bg-[#FFEFE6]/80 dark:bg-[#2F211B] p-3.5 flex flex-col justify-between min-w-0">
+                  <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#B8572A] dark:text-[#FFB08A] whitespace-nowrap truncate block">
                     Top Contributor
                   </span>
-                  <p className="font-display text-sm font-bold text-[#171C26] dark:text-white mt-1 truncate">
+                  <p className="font-num text-xs sm:text-sm font-bold leading-none text-[#171C26] dark:text-white mt-2 truncate">
                     {splitAnalytics.topPayer
                       ? `${splitAnalytics.topPayer.name} (${formatINR(splitAnalytics.topPayer.paid, hideAmounts, 0, curSymbol)})`
                       : '—'}

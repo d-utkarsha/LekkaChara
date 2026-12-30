@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   Gauge,
+  LayoutGrid,
   Moon,
   Plus,
   RefreshCw,
@@ -25,10 +26,11 @@ import { PinLockScreen } from './components/PinLockScreen';
 import { QuickAddModal } from './components/QuickAddModal';
 import { SettingsSection } from './components/SettingsSection';
 import { SplitsSection } from './components/SplitsSection';
+import { WidgetView } from './components/WidgetView';
 import { useExpenseStore } from './hooks/useExpenseStore';
 import { ACCENT_PRESETS, APP_NAME, APP_TAGLINE } from './lib/constants';
 import { toYearMonth } from './lib/finance';
-import { playPopTick } from './lib/sound';
+import { playModalOpenChime, playPopTick } from './lib/sound';
 import type { Expense, SectionTab } from './types';
 
 function readInitialQuickAdd(): Partial<Omit<Expense, 'id' | 'createdAt'>> | null {
@@ -49,11 +51,23 @@ function readInitialJoinCode(): string | null {
   return code ? code.trim().toUpperCase() : null;
 }
 
+function readInitialTab(fallback: SectionTab): SectionTab {
+  const params = new URLSearchParams(window.location.search);
+  const t = params.get('tab');
+  if (t === 'expenses' || t === 'budget' || t === 'analytics' || t === 'splits' || t === 'settings') {
+    return t;
+  }
+  return fallback;
+}
+
 export function App() {
   const store = useExpenseStore();
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(() => readInitialJoinCode());
+  const [widgetMode, setWidgetMode] = useState<boolean>(
+    () => new URLSearchParams(window.location.search).get('widget') === '1'
+  );
   const [activeTab, setActiveTab] = useState<SectionTab>(() =>
-    readInitialJoinCode() ? 'splits' : store.settings.defaultLandingTab || 'expenses'
+    readInitialJoinCode() ? 'splits' : readInitialTab(store.settings.defaultLandingTab || 'expenses')
   );
   const [swRegistration, setSwRegistration] = useState<ServiceWorkerRegistration | null>(null);
   const [selectedYM, setSelectedYM] = useState<string>(() => toYearMonth(new Date()));
@@ -165,6 +179,7 @@ export function App() {
 
   const switchTab = (tab: SectionTab) => {
     playPopTick(store.settings.soundEffects);
+    setWidgetMode(false);
     setActiveTab(tab);
   };
 
@@ -176,6 +191,7 @@ export function App() {
   ];
 
   const openNewAdd = (data?: Partial<Omit<Expense, 'id' | 'createdAt'>>) => {
+    playModalOpenChime(store.settings.soundEffects);
     setEditingExpense(null);
     setPrefill(data ?? null);
     setQuickAddOpen(true);
@@ -217,13 +233,13 @@ export function App() {
           <nav className="space-y-1.5">
             {navItems.map((item) => {
               const Icon = item.icon;
-              const active = activeTab === item.id;
+              const active = !widgetMode && activeTab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => switchTab(item.id)}
-                  className={`w-full px-3.5 py-2.5 rounded-2xl font-label text-sm font-semibold flex items-center gap-3 transition ${
+                  className={`w-full px-3.5 py-2.5 rounded-2xl font-label text-sm font-semibold flex items-center gap-3 tactile-press ${
                     active
                       ? 'accent-soft-pill shadow-2xs'
                       : 'text-[#586377] dark:text-[#A6B1C4] hover:bg-black/5 dark:hover:bg-white/5'
@@ -236,9 +252,24 @@ export function App() {
             })}
             <button
               type="button"
+              onClick={() => {
+                playPopTick(store.settings.soundEffects);
+                setWidgetMode(true);
+              }}
+              className={`w-full px-3.5 py-2.5 rounded-2xl font-label text-sm font-semibold flex items-center gap-3 tactile-press ${
+                widgetMode
+                  ? 'accent-soft-pill shadow-2xs'
+                  : 'text-[#586377] dark:text-[#A6B1C4] hover:bg-black/5 dark:hover:bg-white/5'
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4" />
+              <span>Daily Widget</span>
+            </button>
+            <button
+              type="button"
               onClick={() => switchTab('settings')}
-              className={`w-full px-3.5 py-2.5 rounded-2xl font-label text-sm font-semibold flex items-center gap-3 transition ${
-                activeTab === 'settings'
+              className={`w-full px-3.5 py-2.5 rounded-2xl font-label text-sm font-semibold flex items-center gap-3 tactile-press ${
+                !widgetMode && activeTab === 'settings'
                   ? 'accent-soft-pill shadow-2xs'
                   : 'text-[#586377] dark:text-[#A6B1C4] hover:bg-black/5 dark:hover:bg-white/5'
               }`}
@@ -301,17 +332,17 @@ export function App() {
       <div className="flex-1 md:pl-64 flex flex-col min-h-dvh">
         {/* Mobile Frosted Header */}
         <header className="md:hidden sticky top-0 z-30 bg-[#F5F7FC]/88 dark:bg-[#0D1017]/88 backdrop-blur-xl px-4 py-3 flex items-center justify-between border-b border-black/5 dark:border-white/5">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <img src="./icon-192.png" alt={APP_NAME} className="w-8 h-8 rounded-xl shadow-xs shrink-0" />
             <div className="min-w-0">
               <span className="font-serif-display text-base font-bold block leading-tight">{APP_NAME}</span>
-              <span className="font-label text-[10px] text-[#586377] dark:text-[#A6B1C4] block truncate">
-                {APP_TAGLINE}
+              <span className="font-label text-[9.5px] text-[#586377] dark:text-[#A6B1C4] block leading-tight">
+                Daily lekkha, effortless
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 shrink-0">
             {store.undoHistory.length > 0 && (
               <button
                 type="button"
@@ -397,6 +428,25 @@ export function App() {
             </div>
           )}
 
+          {widgetMode ? (
+            <WidgetView
+              expenses={store.expenses}
+              categories={store.categories}
+              budgetConfig={budgetConfig}
+              settings={store.settings}
+              onQuickLog={async (data) => {
+                await store.addExpense(data);
+              }}
+              onOpenCustomAdd={() => openNewAdd()}
+              onExitWidget={() => {
+                setWidgetMode(false);
+                if (new URLSearchParams(window.location.search).get('widget') === '1') {
+                  window.history.replaceState({}, '', window.location.pathname);
+                }
+              }}
+            />
+          ) : (
+            <>
           {activeTab === 'expenses' && (
             <div key="tab-expenses" className="animate-card-in">
               <ExpensesSection
@@ -408,12 +458,14 @@ export function App() {
                 settings={store.settings}
                 onOpenAdd={openNewAdd}
                 onEdit={(exp) => {
+                  playModalOpenChime(store.settings.soundEffects);
                   setEditingExpense(exp);
                   setPrefill(null);
                   setQuickAddOpen(true);
                 }}
                 onDelete={store.deleteExpense}
                 onJumpToBudget={() => switchTab('budget')}
+                onOpenWidget={() => setWidgetMode(true)}
                 getReceiptSignedUrl={store.getReceiptSignedUrl}
               />
             </div>
@@ -498,6 +550,8 @@ export function App() {
             />
             </div>
           )}
+            </>
+          )}
         </main>
       </div>
 
@@ -517,9 +571,9 @@ export function App() {
               </span>
             )}
             <div className="min-w-0">
-              <p className="text-xs font-bold truncate">{store.undoToast.label}</p>
+              <p className="text-xs font-bold leading-snug">{store.undoToast.label}</p>
               {store.undoToast.detail && (
-                <p className="text-[11px] opacity-80 truncate">{store.undoToast.detail}</p>
+                <p className="text-[11px] opacity-85 leading-snug">{store.undoToast.detail}</p>
               )}
             </div>
           </div>

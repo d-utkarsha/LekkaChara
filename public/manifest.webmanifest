@@ -27,5 +27,35 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Quick Add Expense",
+      "short_name": "Add Expense",
+      "description": "Log a daily or extra expense in one tap",
+      "url": "./?add=1",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "BHIM / UPI Paste",
+      "short_name": "BHIM Fill",
+      "description": "Paste a BHIM / bank alert to auto-fill",
+      "url": "./?add=1&method=BHIM%20UPI",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Daily Mini Widget",
+      "short_name": "Daily Widget",
+      "description": "Open compact today allowance & 1-tap preset logger",
+      "url": "./?widget=1",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Budget & Daily Limit",
+      "short_name": "Budget",
+      "description": "Check Max Allowed / Day and Daily Average",
+      "url": "./?tab=budget",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }]
+    }
   ]
 }
