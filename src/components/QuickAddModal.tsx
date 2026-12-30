@@ -3,13 +3,17 @@ import { Camera, ClipboardPaste, Sparkles, Tag, X } from 'lucide-react';
 import { PAYMENT_METHODS, PASTEL_STYLES } from '../lib/constants';
 import { toISODate } from '../lib/finance';
 import { parseUpiSms } from '../lib/parsers';
-import type { Category, Expense, PaymentMethod } from '../types';
+import { playPopTick } from '../lib/sound';
+import type { Category, CurrencySymbol, Expense, PaymentMethod } from '../types';
 
 interface QuickAddModalProps {
   open: boolean;
   onClose: () => void;
   categories: Category[];
   defaultPaymentMethod?: PaymentMethod;
+  defaultIsExtra?: boolean;
+  currencySymbol?: CurrencySymbol;
+  soundEnabled?: boolean;
   editingExpense?: Expense | null;
   prefill?: Partial<Omit<Expense, 'id' | 'createdAt'>> | null;
   onSave: (data: Omit<Expense, 'id' | 'createdAt'>, editId?: string) => Promise<void>;
@@ -26,6 +30,9 @@ function QuickAddForm({
   onClose,
   categories,
   defaultPaymentMethod = 'BHIM UPI',
+  defaultIsExtra = false,
+  currencySymbol = '₹',
+  soundEnabled = true,
   editingExpense,
   prefill,
   onSave,
@@ -38,7 +45,7 @@ function QuickAddForm({
     () => editingExpense?.categoryName ?? prefill?.categoryName ?? categories[0]?.name ?? 'Food'
   );
   const [isExtra, setIsExtra] = useState(
-    () => editingExpense?.isExtra ?? Boolean(prefill?.isExtra)
+    () => editingExpense?.isExtra ?? prefill?.isExtra ?? Boolean(defaultIsExtra)
   );
   const [expenseDate, setExpenseDate] = useState(
     () => editingExpense?.expenseDate ?? prefill?.expenseDate ?? toISODate(new Date())
@@ -63,6 +70,7 @@ function QuickAddForm({
 
   const handleParseSms = () => {
     if (!smsText.trim()) return;
+    playPopTick(soundEnabled);
     const parsed = parseUpiSms(smsText);
     if (parsed.amount) setAmount(String(parsed.amount));
     if (parsed.note) setNote(parsed.note);
@@ -185,7 +193,7 @@ function QuickAddForm({
                 Amount
               </span>
               <div className="flex items-baseline gap-1 mt-0.5">
-                <span className="text-2xl font-bold text-[#5EA38C]">₹</span>
+                <span className="text-2xl font-bold text-[var(--accent-primary)]">{currencySymbol}</span>
                 <input
                   type="number"
                   step="0.01"
@@ -202,7 +210,10 @@ function QuickAddForm({
 
             <button
               type="button"
-              onClick={() => setIsExtra((v) => !v)}
+              onClick={() => {
+                playPopTick(soundEnabled);
+                setIsExtra((v) => !v);
+              }}
               className={`px-3.5 py-2 rounded-2xl text-xs font-semibold transition border ${
                 isExtra
                   ? 'bg-[#EFEAFF] text-[#6248B5] border-[#D4C8FA] dark:bg-[#2B2542] dark:text-[#C5B6FF] dark:border-[#493D75]'
@@ -227,6 +238,7 @@ function QuickAddForm({
                     key={cat.id}
                     type="button"
                     onClick={() => {
+                      playPopTick(soundEnabled);
                       setCategoryName(cat.name);
                       setIsExtra(cat.isExtra);
                     }}
@@ -330,7 +342,7 @@ function QuickAddForm({
           <button
             type="submit"
             disabled={saving || uploading}
-            className="w-full py-3.5 rounded-2xl bg-[#5EA38C] hover:bg-[#4e8f79] text-white font-semibold text-sm shadow-sm transition active:scale-[0.99] disabled:opacity-60"
+            className="w-full py-3.5 rounded-2xl accent-btn font-semibold text-sm shadow-sm transition active:scale-[0.98] disabled:opacity-60"
           >
             {saving ? 'Saving...' : editingExpense ? 'Update Expense' : 'Save Expense'}
           </button>

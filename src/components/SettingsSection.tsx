@@ -16,6 +16,7 @@ import {
   Smartphone,
   Trash2,
   Upload,
+  Volume2,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -25,11 +26,19 @@ import {
   PASTEL_STYLES,
   PAYMENT_METHODS,
 } from '../lib/constants';
-import { sha256Hex } from '../lib/finance';
+import {
+  formatINR,
+  getDaysInMonth,
+  sha256Hex,
+  syncBudgetFromDaily,
+  syncDailyFromBudget,
+} from '../lib/finance';
+import { playPopTick } from '../lib/sound';
 import type {
   AccentPreset,
   AppSettings,
   Category,
+  CurrencySymbol,
   PastelColorKey,
   PaymentMethod,
 } from '../types';
@@ -79,9 +88,16 @@ export function SettingsSection({
   const [catEmoji, setCatEmoji] = useState('🍽️');
   const [catColor, setCatColor] = useState<PastelColorKey>('peach');
   const [catExtra, setCatExtra] = useState(false);
+  const [catCap, setCatCap] = useState('');
 
   const [confirmReset, setConfirmReset] = useState(false);
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
+
+  const [nowDate] = useState(() => new Date());
+  const baseYear = nowDate.getFullYear();
+  const baseMonth0 = nowDate.getMonth();
+  const baselineDays = getDaysInMonth(baseYear, baseMonth0);
+  const curSymbol = settings.currencySymbol ?? '₹';
 
   const handleSetPin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,12 +110,15 @@ export function SettingsSection({
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!catName.trim()) return;
+    const parsedCap = Number(catCap);
+    const monthlyCap = parsedCap > 0 ? Math.round(parsedCap) : undefined;
     if (editingCatId) {
       await onUpdateCategory(editingCatId, {
         name: catName.trim(),
         icon: catEmoji,
         color: catColor,
         isExtra: catExtra,
+        monthlyCap,
       });
       setEditingCatId(null);
     } else {
@@ -108,9 +127,12 @@ export function SettingsSection({
         icon: catEmoji,
         color: catColor,
         isExtra: catExtra,
+        monthlyCap,
       });
     }
+    playPopTick(settings.soundEffects);
     setCatName('');
+    setCatCap('');
   };
 
   const startEditCategory = (cat: Category) => {
@@ -119,6 +141,7 @@ export function SettingsSection({
     setCatEmoji(cat.icon);
     setCatColor(cat.color);
     setCatExtra(cat.isExtra);
+    setCatCap(cat.monthlyCap ? String(cat.monthlyCap) : '');
   };
 
   const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -219,17 +242,88 @@ export function SettingsSection({
 
           <div>
             <label className="block text-[11px] font-semibold text-[#647084] mb-1">
-              Default Monthly Budget (₹)
+              Default Landing Tab
+            </label>
+            <select
+              value={settings.defaultLandingTab}
+              onChange={(e) => {
+                playPopTick(settings.soundEffects);
+                void onUpdateSettings({
+                  defaultLandingTab: e.target.value as AppSettings['defaultLandingTab'],
+                });
+              }}
+              className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium outline-none"
+            >
+              <option value="expenses">Expenses (Section 1)</option>
+              <option value="budget">Budget & Daily Limit (Section 2)</option>
+              <option value="analytics">Analytics & Exports (Section 3)</option>
+              <option value="splits">Group Splits (Section 4)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+              Default Daily Target ({curSymbol}/day) ↔ Monthly Sync
+            </label>
+            <input
+              type="number"
+              min="0"
+              value={settings.defaultDailyTarget}
+              onChange={(e) => {
+                const daily = Math.max(0, Number(e.target.value) || 0);
+                const monthly = syncBudgetFromDaily(daily, baseYear, baseMonth0);
+                void onUpdateSettings({
+                  defaultDailyTarget: daily,
+                  defaultMonthlyBudget: monthly,
+                });
+              }}
+              className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-bold font-num outline-none"
+            />
+            <p className="text-[10px] text-[#647084] dark:text-[#9AA5B8] mt-1">
+              {baselineDays}-day month auto-fits to {formatINR(syncBudgetFromDaily(settings.defaultDailyTarget, baseYear, baseMonth0), false, 0, curSymbol)}
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+              Default Monthly Budget ({curSymbol}) ↔ Daily Sync
             </label>
             <input
               type="number"
               min="0"
               value={settings.defaultMonthlyBudget}
-              onChange={(e) =>
-                void onUpdateSettings({ defaultMonthlyBudget: Number(e.target.value) || 0 })
-              }
-              className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium outline-none"
+              onChange={(e) => {
+                const monthly = Math.max(0, Number(e.target.value) || 0);
+                const daily = syncDailyFromBudget(monthly, baseYear, baseMonth0);
+                void onUpdateSettings({
+                  defaultMonthlyBudget: monthly,
+                  defaultDailyTarget: daily,
+                });
+              }}
+              className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-bold font-num outline-none"
             />
+            <p className="text-[10px] text-[#647084] dark:text-[#9AA5B8] mt-1">
+              Equals {formatINR(syncDailyFromBudget(settings.defaultMonthlyBudget, baseYear, baseMonth0), false, 0, curSymbol)}/day target
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+              Currency Symbol
+            </label>
+            <select
+              value={curSymbol}
+              onChange={(e) => {
+                playPopTick(settings.soundEffects);
+                void onUpdateSettings({ currencySymbol: e.target.value as CurrencySymbol });
+              }}
+              className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium outline-none"
+            >
+              <option value="₹">₹ — Indian Rupee (INR)</option>
+              <option value="$">$ — US Dollar (USD)</option>
+              <option value="€">€ — Euro (EUR)</option>
+              <option value="£">£ — British Pound (GBP)</option>
+            </select>
           </div>
 
           <div>
@@ -286,7 +380,7 @@ export function SettingsSection({
             </select>
           </div>
 
-          <div>
+          <div className="sm:col-span-2">
             <label className="block text-[11px] font-semibold text-[#647084] mb-1">
               Date Display Format
             </label>
@@ -307,12 +401,12 @@ export function SettingsSection({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
-            <span className="text-xs font-medium">Show Paise / Decimals (.00)</span>
+            <span className="text-xs font-medium">Show Decimals (.00)</span>
             <input
               type="checkbox"
               checked={settings.showDecimals}
               onChange={(e) => void onUpdateSettings({ showDecimals: e.target.checked })}
-              className="accent-[#5EA38C] w-4 h-4"
+              className="accent-[var(--accent-primary)] w-4 h-4"
             />
           </label>
 
@@ -322,7 +416,33 @@ export function SettingsSection({
               type="checkbox"
               checked={settings.compactList}
               onChange={(e) => void onUpdateSettings({ compactList: e.target.checked })}
-              className="accent-[#5EA38C] w-4 h-4"
+              className="accent-[var(--accent-primary)] w-4 h-4"
+            />
+          </label>
+
+          <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
+            <span className="text-xs font-medium">Quick-Add Default to &quot;Extra&quot;</span>
+            <input
+              type="checkbox"
+              checked={settings.quickAddDefaultExtra}
+              onChange={(e) => void onUpdateSettings({ quickAddDefaultExtra: e.target.checked })}
+              className="accent-[var(--accent-primary)] w-4 h-4"
+            />
+          </label>
+
+          <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
+            <span className="text-xs font-medium flex items-center gap-1.5">
+              <Volume2 className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+              Sound Chimes & Haptics
+            </span>
+            <input
+              type="checkbox"
+              checked={settings.soundEffects}
+              onChange={(e) => {
+                playPopTick(e.target.checked);
+                void onUpdateSettings({ soundEffects: e.target.checked });
+              }}
+              className="accent-[var(--accent-primary)] w-4 h-4"
             />
           </label>
         </div>
@@ -342,11 +462,14 @@ export function SettingsSection({
             <button
               key={t}
               type="button"
-              onClick={() => void onUpdateSettings({ themePreference: t })}
+              onClick={() => {
+                playPopTick(settings.soundEffects);
+                void onUpdateSettings({ themePreference: t });
+              }}
               className={`py-2 rounded-2xl text-xs font-semibold capitalize transition ${
                 settings.themePreference === t
-                  ? 'bg-[#171C26] text-white dark:bg-white dark:text-[#171C26]'
-                  : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#647084]'
+                  ? 'accent-btn shadow-xs'
+                  : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#647084] dark:text-[#9AA5B8]'
               }`}
             >
               {t} Theme
@@ -366,37 +489,52 @@ export function SettingsSection({
                 <button
                   key={key}
                   type="button"
-                  onClick={() => void onUpdateSettings({ accentPreset: key })}
+                  onClick={() => {
+                    playPopTick(settings.soundEffects);
+                    void onUpdateSettings({ accentPreset: key });
+                  }}
                   className={`py-2 px-3 rounded-2xl text-xs font-semibold flex items-center gap-2 transition ${
                     active
-                      ? 'ring-2 ring-[#171C26] dark:ring-white bg-[#F5F7FC] dark:bg-[#1F2636]'
+                      ? 'ring-2 ring-[var(--accent-primary)] bg-[#F5F7FC] dark:bg-[#1F2636]'
                       : 'bg-[#F5F7FC] dark:bg-[#1F2636] opacity-80'
                   }`}
                 >
-                  <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: p.primary }} />
-                  <span>{p.label}</span>
+                  <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ backgroundColor: p.primary }} />
+                  <span className="truncate">{p.label}</span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
-          <div className="flex items-center gap-2 text-xs font-medium">
-            {settings.hideAmounts ? (
-              <EyeOff className="w-4 h-4 text-[#5EA38C]" />
-            ) : (
-              <Eye className="w-4 h-4 text-[#5EA38C]" />
-            )}
-            <span>Hide ₹ Amounts (Privacy Mode)</span>
-          </div>
-          <input
-            type="checkbox"
-            checked={settings.hideAmounts}
-            onChange={(e) => void onUpdateSettings({ hideAmounts: e.target.checked })}
-            className="accent-[#5EA38C] w-4 h-4"
-          />
-        </label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
+            <div className="flex items-center gap-2 text-xs font-medium">
+              {settings.hideAmounts ? (
+                <EyeOff className="w-4 h-4 text-[var(--accent-primary)]" />
+              ) : (
+                <Eye className="w-4 h-4 text-[var(--accent-primary)]" />
+              )}
+              <span>Hide {curSymbol} Amounts Now</span>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.hideAmounts}
+              onChange={(e) => void onUpdateSettings({ hideAmounts: e.target.checked })}
+              className="accent-[var(--accent-primary)] w-4 h-4"
+            />
+          </label>
+
+          <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
+            <span className="text-xs font-medium">Auto-Hide Amounts on Launch</span>
+            <input
+              type="checkbox"
+              checked={settings.autoHideOnLaunch}
+              onChange={(e) => void onUpdateSettings({ autoHideOnLaunch: e.target.checked })}
+              className="accent-[var(--accent-primary)] w-4 h-4"
+            />
+          </label>
+        </div>
 
         {settings.pinHash ? (
           <div className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B]">
@@ -467,17 +605,25 @@ export function SettingsSection({
         </div>
 
         <form onSubmit={handleSaveCategory} className="space-y-3 p-3.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <input
               type="text"
               value={catName}
               onChange={(e) => setCatName(e.target.value)}
               placeholder={editingCatId ? 'Edit category name' : 'New category (e.g. Coffee, Petrol)'}
-              className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#161B26] text-xs outline-none"
+              className="flex-1 min-w-[140px] px-3 py-2 rounded-xl bg-white dark:bg-[#161B26] text-xs outline-none"
+            />
+            <input
+              type="number"
+              min="0"
+              value={catCap}
+              onChange={(e) => setCatCap(e.target.value)}
+              placeholder={`Monthly cap (${curSymbol}, optional)`}
+              className="w-36 px-3 py-2 rounded-xl bg-white dark:bg-[#161B26] text-xs font-num outline-none"
             />
             <button
               type="submit"
-              className="px-3.5 py-2 rounded-xl bg-[#5EA38C] text-white text-xs font-semibold flex items-center gap-1"
+              className="px-3.5 py-2 rounded-xl accent-btn text-xs font-semibold flex items-center gap-1"
             >
               <Plus className="w-3.5 h-3.5" /> {editingCatId ? 'Save' : 'Add'}
             </button>
@@ -533,6 +679,11 @@ export function SettingsSection({
               >
                 <span>{cat.icon}</span>
                 <span>{cat.name}</span>
+                {cat.monthlyCap && cat.monthlyCap > 0 && (
+                  <span className="text-[10px] opacity-80 font-num">
+                    ({curSymbol}{cat.monthlyCap})
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => startEditCategory(cat)}

@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { DEFAULT_CATEGORIES } from '../lib/constants';
-import { clampDayToMonth, toYearMonth } from '../lib/finance';
+import {
+  clampDayToMonth,
+  computeMonthBudgetStats,
+  formatINR,
+  parseYearMonth,
+  syncBudgetFromDaily,
+  syncDailyFromBudget,
+  toYearMonth,
+} from '../lib/finance';
+import { playSaveChime, playSettleFanfare, playUndoTone } from '../lib/sound';
 import { supabase } from '../lib/supabase';
 import type {
   AppSettings,
@@ -38,22 +47,30 @@ interface PendingOp {
 export interface UndoEntry {
   id: string;
   label: string;
+  detail?: string;
+  tone?: 'success' | 'neutral';
   restore: () => Promise<void>;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
   displayName: 'Utkarsha',
+  defaultDailyTarget: 220,
   defaultMonthlyBudget: 6820,
   includeExtraInBudget: false,
   defaultPaymentMethod: 'BHIM UPI',
+  defaultLandingTab: 'expenses',
+  quickAddDefaultExtra: false,
+  currencySymbol: '₹',
   weekStartsOn: 'sunday',
   dateFormat: 'DD/MM/YYYY',
   showDecimals: false,
   warningThresholdPct: 80,
   compactList: false,
+  soundEffects: true,
   accentPreset: 'sage',
   themePreference: 'light',
   hideAmounts: false,
+  autoHideOnLaunch: false,
   pinHash: null,
 };
 
@@ -71,6 +88,10 @@ function loadLocalSnapshot(): LocalSnapshot {
     }
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<LocalSnapshot>;
+      const mergedSettings: AppSettings = { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) };
+      if (mergedSettings.autoHideOnLaunch) {
+        mergedSettings.hideAmounts = true;
+      }
       return {
         categories: parsed.categories?.length ? parsed.categories : DEFAULT_CATEGORIES,
         expenses: parsed.expenses ?? [],
@@ -81,7 +102,7 @@ function loadLocalSnapshot(): LocalSnapshot {
           groupType: g.groupType ?? (g.isDirectPerson ? 'person' : 'trip'),
         })),
         splitExpenses: parsed.splitExpenses ?? [],
-        settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
+        settings: mergedSettings,
       };
     }
   } catch {
@@ -161,6 +182,16 @@ export async function compressImageFile(file: File): Promise<{ blob: Blob; dataU
 
 export function useExpenseStore() {
   const [snapshot, setSnapshot] = useState<LocalSnapshot>(() => loadLocalSnapshot());
+  const snapshotRef = useRef<LocalSnapshot>(snapshot);
+  useEffect(() => {
+    snapshotRef.current = snapshot;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [snapshot]);
+
   const [user, setUser] = useState<User | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [isOnline, setIsOnline] = useState(() =>
@@ -170,24 +201,30 @@ export function useExpenseStore() {
   const [undoToast, setUndoToast] = useState<UndoEntry | null>(null);
   const [undoHistory, setUndoHistory] = useState<UndoEntry[]>([]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-    } catch {
-      // Ignore quota errors
-    }
-  }, [snapshot]);
-
-  const pushUndo = useCallback((label: string, restore: () => Promise<void>) => {
-    const entry: UndoEntry = { id: crypto.randomUUID(), label, restore };
-    setUndoToast(entry);
-    setUndoHistory((prev) => [entry, ...prev].slice(0, 15));
-  }, []);
+  const pushUndo = useCallback(
+    (
+      label: string,
+      restore: () => Promise<void>,
+      opts?: { detail?: string; tone?: 'success' | 'neutral' }
+    ) => {
+      const entry: UndoEntry = {
+        id: crypto.randomUUID(),
+        label,
+        detail: opts?.detail,
+        tone: opts?.tone ?? 'neutral',
+        restore,
+      };
+      setUndoToast(entry);
+      setUndoHistory((prev) => [entry, ...prev].slice(0, 15));
+    },
+    []
+  );
 
   const triggerUndo = useCallback(
     async (entry?: UndoEntry) => {
       const target = entry ?? undoToast ?? undoHistory[0];
       if (!target) return;
+      playUndoTone(snapshotRef.current.settings.soundEffects);
       await target.restore();
       setUndoToast((cur) => (cur?.id === target.id ? null : cur));
       setUndoHistory((prev) => prev.filter((u) => u.id !== target.id));
@@ -416,9 +453,12 @@ export function useExpenseStore() {
 
         const budgetsRecord: Record<string, MonthlyBudget> = {};
         for (const b of budgetData ?? []) {
+          const { year, monthIndex0 } = parseYearMonth(b.year_month);
+          const amt = Number(b.budget_amount);
           budgetsRecord[b.year_month] = {
             yearMonth: b.year_month,
-            budgetAmount: Number(b.budget_amount),
+            budgetAmount: amt,
+            targetDaily: syncDailyFromBudget(amt, year, monthIndex0),
             includeExtra: Boolean(b.include_extra),
           };
         }
@@ -465,7 +505,12 @@ export function useExpenseStore() {
           })),
           groups: (grpData ?? []).map((g) => {
             const isOwner = g.user_id === activeUser.id;
-            const rawMembers = (g.members ?? []) as { id: string; name: string; isSelf: boolean; emoji?: string }[];
+            const rawMembers = (g.members ?? []) as {
+              id: string;
+              name: string;
+              isSelf: boolean;
+              emoji?: string;
+            }[];
             const normalizedMembers = isOwner
               ? rawMembers
               : rawMembers.map((m) => ({
@@ -512,7 +557,10 @@ export function useExpenseStore() {
                   profileData.monthly_budget ?? prev.settings.defaultMonthlyBudget
                 ),
                 includeExtraInBudget: Boolean(profileData.include_extra_in_budget),
-                themePreference: profileData.theme_preference || prev.settings.themePreference,
+                themePreference:
+                  (profileData.preferences?.themePreference as AppSettings['themePreference']) ||
+                  profileData.theme_preference ||
+                  prev.settings.themePreference,
                 pinHash: profileData.pin_hash ?? prev.settings.pinHash,
               }
             : prev.settings,
@@ -533,20 +581,12 @@ export function useExpenseStore() {
     if (!supabase || !user) return;
     const channel = supabase
       .channel('lekkachara_shared_splits')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'split_expenses' },
-        () => {
-          void fetchCloudData(user);
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'split_groups' },
-        () => {
-          void fetchCloudData(user);
-        }
-      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'split_expenses' }, () => {
+        void fetchCloudData(user);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'split_groups' }, () => {
+        void fetchCloudData(user);
+      })
       .subscribe();
 
     return () => {
@@ -587,6 +627,28 @@ export function useExpenseStore() {
     return () => sub.subscription.unsubscribe();
   }, [fetchCloudData]);
 
+  const getMonthBudget = useCallback(
+    (yearMonth: string): MonthlyBudget => {
+      const cur = snapshotRef.current;
+      const saved = cur.budgets[yearMonth] ?? snapshot.budgets[yearMonth];
+      const { year, monthIndex0 } = parseYearMonth(yearMonth);
+      if (saved) {
+        return {
+          ...saved,
+          targetDaily: saved.targetDaily ?? syncDailyFromBudget(saved.budgetAmount, year, monthIndex0),
+        };
+      }
+      const daily = snapshot.settings.defaultDailyTarget;
+      return {
+        yearMonth,
+        budgetAmount: syncBudgetFromDaily(daily, year, monthIndex0),
+        targetDaily: daily,
+        includeExtra: snapshot.settings.includeExtraInBudget,
+      };
+    },
+    [snapshot.budgets, snapshot.settings.defaultDailyTarget, snapshot.settings.includeExtraInBudget]
+  );
+
   const uploadReceipt = useCallback(
     async (file: File): Promise<{ receiptPath: string | null; receiptDataUrl: string }> => {
       const { blob, dataUrl } = await compressImageFile(file);
@@ -618,7 +680,22 @@ export function useExpenseStore() {
         id: crypto.randomUUID(),
         createdAt: new Date().toISOString(),
       };
+      const cur = snapshotRef.current;
+      const nextExpenses = [item, ...cur.expenses];
       setSnapshot((prev) => ({ ...prev, expenses: [item, ...prev.expenses] }));
+
+      playSaveChime(cur.settings.soundEffects);
+
+      const ym = item.expenseDate.slice(0, 7);
+      const budgetCfg = getMonthBudget(ym);
+      const stats = computeMonthBudgetStats(nextExpenses, ym, budgetCfg);
+      const sym = cur.settings.currencySymbol;
+      const dec = cur.settings.showDecimals ? 2 : 0;
+      const detail =
+        stats.amountLeft >= 0
+          ? `Max allowed today: ${formatINR(stats.maxAllowedPerDay, cur.settings.hideAmounts, dec, sym)}/day • Daily avg: ${formatINR(stats.dailyAverage, cur.settings.hideAmounts, dec, sym)}`
+          : `Over monthly budget by ${formatINR(Math.abs(stats.amountLeft), cur.settings.hideAmounts, dec, sym)}`;
+
       await runCloudOp(
         {
           table: 'expenses',
@@ -640,13 +717,17 @@ export function useExpenseStore() {
         user
       );
 
-      pushUndo(`Added ₹${item.amount}`, async () => {
-        setSnapshot((prev) => ({ ...prev, expenses: prev.expenses.filter((e) => e.id !== item.id) }));
-        await runCloudOp({ table: 'expenses', action: 'delete', matchId: item.id }, user);
-      });
+      pushUndo(
+        `Saved ${sym}${item.amount.toLocaleString('en-IN')} · ${item.categoryName}`,
+        async () => {
+          setSnapshot((prev) => ({ ...prev, expenses: prev.expenses.filter((e) => e.id !== item.id) }));
+          await runCloudOp({ table: 'expenses', action: 'delete', matchId: item.id }, user);
+        },
+        { detail, tone: 'success' }
+      );
       return item;
     },
-    [user, runCloudOp, pushUndo]
+    [user, getMonthBudget, runCloudOp, pushUndo]
   );
 
   const bulkAddExpenses = useCallback(
@@ -658,6 +739,7 @@ export function useExpenseStore() {
         createdAt: now,
       }));
       setSnapshot((prev) => ({ ...prev, expenses: [...created, ...prev.expenses] }));
+      playSaveChime(snapshotRef.current.settings.soundEffects);
 
       if (supabase && user && created.length > 0) {
         for (let idx = 0; idx < created.length; idx += 200) {
@@ -676,18 +758,22 @@ export function useExpenseStore() {
         }
       }
       const createdIds = new Set(created.map((c) => c.id));
-      pushUndo(`Imported ${created.length} entries`, async () => {
-        setSnapshot((prev) => ({
-          ...prev,
-          expenses: prev.expenses.filter((e) => !createdIds.has(e.id)),
-        }));
-        if (supabase && user) {
-          const ids = Array.from(createdIds);
-          for (let i = 0; i < ids.length; i += 200) {
-            await supabase.from('expenses').delete().in('id', ids.slice(i, i + 200));
+      pushUndo(
+        `Imported ${created.length} entries`,
+        async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            expenses: prev.expenses.filter((e) => !createdIds.has(e.id)),
+          }));
+          if (supabase && user) {
+            const ids = Array.from(createdIds);
+            for (let i = 0; i < ids.length; i += 200) {
+              await supabase.from('expenses').delete().in('id', ids.slice(i, i + 200));
+            }
           }
-        }
-      });
+        },
+        { tone: 'success' }
+      );
       return created.length;
     },
     [user, pushUndo]
@@ -695,11 +781,13 @@ export function useExpenseStore() {
 
   const updateExpense = useCallback(
     async (id: string, patch: Partial<Expense>) => {
-      const previous = snapshot.expenses.find((e) => e.id === id);
+      const previous = snapshotRef.current.expenses.find((e) => e.id === id);
       setSnapshot((prev) => ({
         ...prev,
         expenses: prev.expenses.map((e) => (e.id === id ? { ...e, ...patch } : e)),
       }));
+      playSaveChime(snapshotRef.current.settings.soundEffects);
+
       await runCloudOp(
         {
           table: 'expenses',
@@ -745,12 +833,12 @@ export function useExpenseStore() {
         });
       }
     },
-    [snapshot.expenses, user, runCloudOp, pushUndo]
+    [user, runCloudOp, pushUndo]
   );
 
   const deleteExpense = useCallback(
     async (id: string) => {
-      const deleted = snapshot.expenses.find((e) => e.id === id);
+      const deleted = snapshotRef.current.expenses.find((e) => e.id === id);
       setSnapshot((prev) => ({
         ...prev,
         expenses: prev.expenses.filter((e) => e.id !== id),
@@ -783,52 +871,73 @@ export function useExpenseStore() {
         });
       }
     },
-    [snapshot.expenses, user, runCloudOp, pushUndo]
+    [user, runCloudOp, pushUndo]
   );
 
   // --- Budgets ---
-  const getMonthBudget = useCallback(
-    (yearMonth: string): MonthlyBudget => {
-      return (
-        snapshot.budgets[yearMonth] ?? {
-          yearMonth,
-          budgetAmount: snapshot.settings.defaultMonthlyBudget,
-          includeExtra: snapshot.settings.includeExtraInBudget,
-        }
-      );
-    },
-    [snapshot.budgets, snapshot.settings.defaultMonthlyBudget, snapshot.settings.includeExtraInBudget]
-  );
-
   const saveMonthBudget = useCallback(
-    async (budget: MonthlyBudget) => {
-      const prevBudget = snapshot.budgets[budget.yearMonth];
-      setSnapshot((prev) => ({
-        ...prev,
-        budgets: { ...prev.budgets, [budget.yearMonth]: budget },
-      }));
+    async (budget: MonthlyBudget, alsoSetDefaultDaily = false) => {
+      const prevBudget = snapshotRef.current.budgets[budget.yearMonth];
+      const { year, monthIndex0 } = parseYearMonth(budget.yearMonth);
+      const targetDaily =
+        budget.targetDaily ?? syncDailyFromBudget(budget.budgetAmount, year, monthIndex0);
+      const normalized: MonthlyBudget = { ...budget, targetDaily };
+
+      setSnapshot((prev) => {
+        const nextSettings = alsoSetDefaultDaily
+          ? {
+              ...prev.settings,
+              defaultDailyTarget: targetDaily,
+              defaultMonthlyBudget: normalized.budgetAmount,
+            }
+          : prev.settings;
+        return {
+          ...prev,
+          budgets: { ...prev.budgets, [normalized.yearMonth]: normalized },
+          settings: nextSettings,
+        };
+      });
+      playSaveChime(snapshotRef.current.settings.soundEffects);
+
       if (supabase && user) {
         await supabase.from('monthly_budgets').upsert(
           {
             user_id: user.id,
-            year_month: budget.yearMonth,
-            budget_amount: budget.budgetAmount,
-            include_extra: budget.includeExtra,
+            year_month: normalized.yearMonth,
+            budget_amount: normalized.budgetAmount,
+            include_extra: normalized.includeExtra,
             updated_at: new Date().toISOString(),
           },
           { onConflict: 'user_id,year_month' }
         );
+        if (alsoSetDefaultDaily) {
+          const nextSettings = {
+            ...snapshotRef.current.settings,
+            defaultDailyTarget: targetDaily,
+            defaultMonthlyBudget: normalized.budgetAmount,
+          };
+          await supabase.from('profiles').upsert({
+            id: user.id,
+            monthly_budget: normalized.budgetAmount,
+            preferences: nextSettings,
+            updated_at: new Date().toISOString(),
+          });
+        }
       }
-      pushUndo('Budget updated', async () => {
-        setSnapshot((prev) => {
-          const next = { ...prev.budgets };
-          if (prevBudget) next[budget.yearMonth] = prevBudget;
-          else delete next[budget.yearMonth];
-          return { ...prev, budgets: next };
-        });
-      });
+      pushUndo(
+        `Budget set (${formatINR(normalized.budgetAmount, false, 0, snapshotRef.current.settings.currencySymbol)} · ${formatINR(targetDaily, false, 0, snapshotRef.current.settings.currencySymbol)}/day)`,
+        async () => {
+          setSnapshot((prev) => {
+            const next = { ...prev.budgets };
+            if (prevBudget) next[normalized.yearMonth] = prevBudget;
+            else delete next[normalized.yearMonth];
+            return { ...prev, budgets: next };
+          });
+        },
+        { tone: 'success' }
+      );
     },
-    [snapshot.budgets, user, pushUndo]
+    [user, pushUndo]
   );
 
   // --- Categories ---
@@ -837,9 +946,10 @@ export function useExpenseStore() {
       const created: Category = {
         ...cat,
         id: crypto.randomUUID(),
-        sortOrder: snapshot.categories.length + 1,
+        sortOrder: snapshotRef.current.categories.length + 1,
       };
       setSnapshot((prev) => ({ ...prev, categories: [...prev.categories, created] }));
+      playSaveChime(snapshotRef.current.settings.soundEffects);
       await runCloudOp(
         {
           table: 'categories',
@@ -858,12 +968,12 @@ export function useExpenseStore() {
         user
       );
     },
-    [snapshot.categories.length, user, runCloudOp]
+    [user, runCloudOp]
   );
 
   const updateCategory = useCallback(
     async (id: string, patch: Partial<Category>) => {
-      const previous = snapshot.categories.find((c) => c.id === id);
+      const previous = snapshotRef.current.categories.find((c) => c.id === id);
       setSnapshot((prev) => ({
         ...prev,
         categories: prev.categories.map((c) => (c.id === id ? { ...c, ...patch } : c)),
@@ -892,12 +1002,12 @@ export function useExpenseStore() {
         });
       }
     },
-    [snapshot.categories, user, runCloudOp, pushUndo]
+    [user, runCloudOp, pushUndo]
   );
 
   const deleteCategory = useCallback(
     async (id: string) => {
-      const deleted = snapshot.categories.find((c) => c.id === id);
+      const deleted = snapshotRef.current.categories.find((c) => c.id === id);
       setSnapshot((prev) => ({
         ...prev,
         categories: prev.categories.filter((c) => c.id !== id),
@@ -926,7 +1036,7 @@ export function useExpenseStore() {
         });
       }
     },
-    [snapshot.categories, user, runCloudOp, pushUndo]
+    [user, runCloudOp, pushUndo]
   );
 
   // --- Recurring ---
@@ -934,6 +1044,7 @@ export function useExpenseStore() {
     async (rec: Omit<RecurringExpense, 'id'>) => {
       const created: RecurringExpense = { ...rec, id: crypto.randomUUID() };
       setSnapshot((prev) => ({ ...prev, recurring: [...prev.recurring, created] }));
+      playSaveChime(snapshotRef.current.settings.soundEffects);
       await runCloudOp(
         {
           table: 'recurring_expenses',
@@ -959,7 +1070,7 @@ export function useExpenseStore() {
 
   const updateRecurring = useCallback(
     async (id: string, patch: Partial<RecurringExpense>) => {
-      const previous = snapshot.recurring.find((r) => r.id === id);
+      const previous = snapshotRef.current.recurring.find((r) => r.id === id);
       setSnapshot((prev) => ({
         ...prev,
         recurring: prev.recurring.map((r) => (r.id === id ? { ...r, ...patch } : r)),
@@ -989,21 +1100,21 @@ export function useExpenseStore() {
         });
       }
     },
-    [snapshot.recurring, user, runCloudOp, pushUndo]
+    [user, runCloudOp, pushUndo]
   );
 
   const toggleRecurring = useCallback(
     async (id: string) => {
-      const target = snapshot.recurring.find((r) => r.id === id);
+      const target = snapshotRef.current.recurring.find((r) => r.id === id);
       if (!target) return;
       await updateRecurring(id, { isActive: !target.isActive });
     },
-    [snapshot.recurring, updateRecurring]
+    [updateRecurring]
   );
 
   const deleteRecurring = useCallback(
     async (id: string) => {
-      const deleted = snapshot.recurring.find((r) => r.id === id);
+      const deleted = snapshotRef.current.recurring.find((r) => r.id === id);
       setSnapshot((prev) => ({
         ...prev,
         recurring: prev.recurring.filter((r) => r.id !== id),
@@ -1034,7 +1145,7 @@ export function useExpenseStore() {
         });
       }
     },
-    [snapshot.recurring, user, runCloudOp, pushUndo]
+    [user, runCloudOp, pushUndo]
   );
 
   const runDueRecurringNow = useCallback(
@@ -1045,7 +1156,7 @@ export function useExpenseStore() {
       const monthIndex0 = now.getMonth();
       const todayDay = now.getDate();
 
-      const due = snapshot.recurring.filter((r) => {
+      const due = snapshotRef.current.recurring.filter((r) => {
         if (!r.isActive || r.lastGeneratedYm === currentYM) return false;
         const effectiveDay = clampDayToMonth(year, monthIndex0, r.dayOfMonth);
         return forceAll || effectiveDay <= todayDay;
@@ -1100,7 +1211,7 @@ export function useExpenseStore() {
       }
       return newExpenses.length;
     },
-    [snapshot.recurring, user]
+    [user]
   );
 
   useEffect(() => {
@@ -1131,6 +1242,7 @@ export function useExpenseStore() {
         createdAt: new Date().toISOString(),
       };
       setSnapshot((prev) => ({ ...prev, groups: [...prev.groups, created] }));
+      playSaveChime(snapshotRef.current.settings.soundEffects);
       await runCloudOp(
         {
           table: 'split_groups',
@@ -1159,7 +1271,7 @@ export function useExpenseStore() {
 
   const updateGroup = useCallback(
     async (groupId: string, patch: Partial<SplitGroup>) => {
-      const previous = snapshot.groups.find((g) => g.id === groupId);
+      const previous = snapshotRef.current.groups.find((g) => g.id === groupId);
       setSnapshot((prev) => ({
         ...prev,
         groups: prev.groups.map((g) => (g.id === groupId ? { ...g, ...patch } : g)),
@@ -1193,18 +1305,18 @@ export function useExpenseStore() {
         });
       }
     },
-    [snapshot.groups, user, runCloudOp, pushUndo]
+    [user, runCloudOp, pushUndo]
   );
 
   const ensureGroupShareCode = useCallback(
     async (groupId: string): Promise<string> => {
-      const existing = snapshot.groups.find((g) => g.id === groupId);
+      const existing = snapshotRef.current.groups.find((g) => g.id === groupId);
       if (existing?.shareCode) return existing.shareCode;
       const code = makeShareCode();
       await updateGroup(groupId, { shareCode: code });
       return code;
     },
-    [snapshot.groups, updateGroup]
+    [updateGroup]
   );
 
   const joinSharedGroupByCode = useCallback(
@@ -1214,21 +1326,22 @@ export function useExpenseStore() {
       }
       const { data, error } = await supabase.rpc('join_shared_group', {
         p_share_code: code.trim().toUpperCase(),
-        p_display_name: displayName || snapshot.settings.displayName || 'Friend',
+        p_display_name: displayName || snapshotRef.current.settings.displayName || 'Friend',
       });
       if (error) {
         return { ok: false, message: error.message };
       }
+      playSettleFanfare(snapshotRef.current.settings.soundEffects);
       await fetchCloudData(user);
       return { ok: true, message: 'Joined live shared group!', groupId: String(data) };
     },
-    [user, snapshot.settings.displayName, fetchCloudData]
+    [user, fetchCloudData]
   );
 
   const deleteGroup = useCallback(
     async (groupId: string) => {
-      const deletedGroup = snapshot.groups.find((g) => g.id === groupId);
-      const deletedExps = snapshot.splitExpenses.filter((e) => e.groupId === groupId);
+      const deletedGroup = snapshotRef.current.groups.find((g) => g.id === groupId);
+      const deletedExps = snapshotRef.current.splitExpenses.filter((e) => e.groupId === groupId);
       setSnapshot((prev) => ({
         ...prev,
         groups: prev.groups.filter((g) => g.id !== groupId),
@@ -1289,7 +1402,7 @@ export function useExpenseStore() {
         });
       }
     },
-    [snapshot.groups, snapshot.splitExpenses, user, runCloudOp, pushUndo]
+    [user, runCloudOp, pushUndo]
   );
 
   const addSplitExpense = useCallback(
@@ -1301,6 +1414,12 @@ export function useExpenseStore() {
       };
 
       setSnapshot((prev) => ({ ...prev, splitExpenses: [created, ...prev.splitExpenses] }));
+      if (created.isSettlement) {
+        playSettleFanfare(snapshotRef.current.settings.soundEffects);
+      } else {
+        playSaveChime(snapshotRef.current.settings.soundEffects);
+      }
+
       await runCloudOp(
         {
           table: 'split_expenses',
@@ -1324,14 +1443,21 @@ export function useExpenseStore() {
         user
       );
 
+      const sym = snapshotRef.current.settings.currencySymbol;
       pushUndo(
-        created.isSettlement ? `Settled ₹${created.amount}` : `Added split "${created.title}"`,
+        created.isSettlement ? `Settled ${sym}${created.amount}` : `Split saved · ${created.title}`,
         async () => {
           setSnapshot((prev) => ({
             ...prev,
             splitExpenses: prev.splitExpenses.filter((e) => e.id !== created.id),
           }));
           await runCloudOp({ table: 'split_expenses', action: 'delete', matchId: created.id }, user);
+        },
+        {
+          detail: created.isSettlement
+            ? 'All settled balances updated!'
+            : `${sym}${created.amount.toLocaleString('en-IN')} · ${created.categoryName}`,
+          tone: 'success',
         }
       );
 
@@ -1342,11 +1468,13 @@ export function useExpenseStore() {
 
   const updateSplitExpense = useCallback(
     async (id: string, patch: Partial<SplitExpense>) => {
-      const previous = snapshot.splitExpenses.find((e) => e.id === id);
+      const previous = snapshotRef.current.splitExpenses.find((e) => e.id === id);
       setSnapshot((prev) => ({
         ...prev,
         splitExpenses: prev.splitExpenses.map((e) => (e.id === id ? { ...e, ...patch } : e)),
       }));
+      playSaveChime(snapshotRef.current.settings.soundEffects);
+
       await runCloudOp(
         {
           table: 'split_expenses',
@@ -1393,12 +1521,12 @@ export function useExpenseStore() {
         });
       }
     },
-    [snapshot.splitExpenses, user, runCloudOp, pushUndo]
+    [user, runCloudOp, pushUndo]
   );
 
   const deleteSplitExpense = useCallback(
     async (id: string) => {
-      const deleted = snapshot.splitExpenses.find((e) => e.id === id);
+      const deleted = snapshotRef.current.splitExpenses.find((e) => e.id === id);
       setSnapshot((prev) => ({
         ...prev,
         splitExpenses: prev.splitExpenses.filter((e) => e.id !== id),
@@ -1439,16 +1567,18 @@ export function useExpenseStore() {
         );
       }
     },
-    [snapshot.splitExpenses, user, runCloudOp, pushUndo]
+    [user, runCloudOp, pushUndo]
   );
 
   const updateSettings = useCallback(
     async (patch: Partial<AppSettings>) => {
-      let nextSettings: AppSettings = DEFAULT_SETTINGS;
-      setSnapshot((prev) => {
-        nextSettings = { ...prev.settings, ...patch };
-        return { ...prev, settings: nextSettings };
-      });
+      const nextSettings: AppSettings = { ...snapshotRef.current.settings, ...patch };
+      snapshotRef.current = { ...snapshotRef.current, settings: nextSettings };
+      setSnapshot((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, ...patch },
+      }));
+
       if (supabase && user) {
         await supabase.from('profiles').upsert({
           id: user.id,
@@ -1466,14 +1596,16 @@ export function useExpenseStore() {
   );
 
   const exportFullBackupJson = useCallback(() => {
-    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(snapshotRef.current, null, 2)], {
+      type: 'application/json',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `LekkaChara_Backup_${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [snapshot]);
+  }, []);
 
   const restoreFullBackupJson = useCallback(async (file: File) => {
     const text = await file.text();

@@ -81,8 +81,9 @@ describe('Excel import & round-trip export', () => {
     ];
 
     const wb = buildExcelWorkbook(sample, 2026);
+    expect(wb.SheetNames).toEqual(['Summary & KPIs', 'Transaction Log', '2026 Matrix']);
     const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
-    const reimported = parseWorkbookArrayBuffer(out, 'Expenses_2026.xlsx', 2026);
+    const reimported = parseWorkbookArrayBuffer(out, 'LekkaChara_Expenses_2026.xlsx', 2026);
 
     expect(reimported.expenses).toHaveLength(2);
     expect(reimported.expenses.reduce((s, e) => s + e.amount, 0)).toBe(2420.5);

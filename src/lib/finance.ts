@@ -8,18 +8,41 @@ import type {
 } from '../types';
 import { MONTH_NAMES } from './constants';
 
-export function formatINR(amount: number, hide = false, decimals = 0): string {
-  if (hide) return '₹ ••••';
+export function formatINR(
+  amount: number,
+  hide = false,
+  decimals = 0,
+  symbol = '₹'
+): string {
+  if (hide) return `${symbol} ••••`;
   const abs = Math.abs(amount);
   const formatted = abs.toLocaleString('en-IN', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
-  return amount < 0 ? `-₹${formatted}` : `₹${formatted}`;
+  return amount < 0 ? `-${symbol}${formatted}` : `${symbol}${formatted}`;
 }
 
 export function getDaysInMonth(year: number, monthIndex0: number): number {
   return new Date(year, monthIndex0 + 1, 0).getDate();
+}
+
+export function syncBudgetFromDaily(
+  dailyTarget: number,
+  year: number,
+  monthIndex0: number
+): number {
+  const days = getDaysInMonth(year, monthIndex0);
+  return Math.round(Math.max(0, dailyTarget) * days * 100) / 100;
+}
+
+export function syncDailyFromBudget(
+  budgetAmount: number,
+  year: number,
+  monthIndex0: number
+): number {
+  const days = getDaysInMonth(year, monthIndex0);
+  return days > 0 ? Math.round((Math.max(0, budgetAmount) / days) * 100) / 100 : 0;
 }
 
 export function isValidISODate(dateStr: string): boolean {
@@ -61,6 +84,7 @@ export function parseYearMonth(ym: string): { year: number; monthIndex0: number;
 export interface MonthBudgetStats {
   yearMonth: string;
   budgetAmount: number;
+  targetDaily: number;
   includeExtra: boolean;
   regularSpent: number;
   extraSpent: number;
@@ -117,7 +141,9 @@ export function computeMonthBudgetStats(
   const dailyAverage = daysElapsed > 0 ? trackedSpent / daysElapsed : 0;
   const maxAllowedPerDay =
     daysRemaining > 0 ? Math.max(0, amountLeft) / daysRemaining : 0;
-  const initialDailyTarget = daysInMonth > 0 ? budgetConfig.budgetAmount / daysInMonth : 0;
+  const initialDailyTarget =
+    budgetConfig.targetDaily ??
+    (daysInMonth > 0 ? budgetConfig.budgetAmount / daysInMonth : 0);
 
   const todaySpent = monthExpenses
     .filter((e) => e.expenseDate === todayISO && (budgetConfig.includeExtra || !e.isExtra))
@@ -147,6 +173,7 @@ export function computeMonthBudgetStats(
   return {
     yearMonth,
     budgetAmount: budgetConfig.budgetAmount,
+    targetDaily: initialDailyTarget,
     includeExtra: budgetConfig.includeExtra,
     regularSpent,
     extraSpent,
@@ -163,6 +190,39 @@ export function computeMonthBudgetStats(
     streakDays,
     progressPct,
   };
+}
+
+export function computeWeeklyBreakdown(
+  expenses: Expense[],
+  yearMonth: string,
+  includeExtra = false
+): { label: string; range: string; total: number; count: number }[] {
+  const { year, monthIndex0 } = parseYearMonth(yearMonth);
+  const daysInMonth = getDaysInMonth(year, monthIndex0);
+  const weeks = [
+    { label: 'Week 1', start: 1, end: 7 },
+    { label: 'Week 2', start: 8, end: 14 },
+    { label: 'Week 3', start: 15, end: 21 },
+    { label: 'Week 4', start: 22, end: 28 },
+    ...(daysInMonth > 28 ? [{ label: 'Week 5', start: 29, end: daysInMonth }] : []),
+  ];
+
+  const monthExpenses = expenses.filter(
+    (e) => e.expenseDate.startsWith(yearMonth) && (includeExtra || !e.isExtra)
+  );
+
+  return weeks.map((w) => {
+    const items = monthExpenses.filter((e) => {
+      const d = Number(e.expenseDate.slice(8, 10));
+      return d >= w.start && d <= w.end;
+    });
+    return {
+      label: w.label,
+      range: `Day ${w.start}–${w.end}`,
+      total: Math.round(items.reduce((s, e) => s + e.amount, 0) * 100) / 100,
+      count: items.length,
+    };
+  });
 }
 
 export function calculateSplitShares(

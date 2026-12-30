@@ -8,8 +8,10 @@ import {
   Gauge,
   Moon,
   Plus,
+  RefreshCw,
   RotateCcw,
   Settings,
+  Sparkles,
   Sun,
   Users,
   Wallet,
@@ -26,6 +28,7 @@ import { SplitsSection } from './components/SplitsSection';
 import { useExpenseStore } from './hooks/useExpenseStore';
 import { ACCENT_PRESETS, APP_NAME, APP_TAGLINE } from './lib/constants';
 import { toYearMonth } from './lib/finance';
+import { playPopTick } from './lib/sound';
 import type { Expense, SectionTab } from './types';
 
 function readInitialQuickAdd(): Partial<Omit<Expense, 'id' | 'createdAt'>> | null {
@@ -50,8 +53,9 @@ export function App() {
   const store = useExpenseStore();
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(() => readInitialJoinCode());
   const [activeTab, setActiveTab] = useState<SectionTab>(() =>
-    readInitialJoinCode() ? 'splits' : 'expenses'
+    readInitialJoinCode() ? 'splits' : store.settings.defaultLandingTab || 'expenses'
   );
+  const [swRegistration, setSwRegistration] = useState<ServiceWorkerRegistration | null>(null);
   const [selectedYM, setSelectedYM] = useState<string>(() => toYearMonth(new Date()));
   const [prefill, setPrefill] = useState<Partial<Omit<Expense, 'id' | 'createdAt'>> | null>(
     () => readInitialQuickAdd()
@@ -64,21 +68,49 @@ export function App() {
 
   useEffect(() => {
     const root = document.documentElement;
+    const preset = ACCENT_PRESETS[store.settings.accentPreset] ?? ACCENT_PRESETS.sage;
     const applyTheme = () => {
-      if (store.settings.themePreference === 'dark') {
-        root.classList.add('dark');
-      } else if (store.settings.themePreference === 'light') {
-        root.classList.remove('dark');
-      } else {
-        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        root.classList.toggle('dark', prefersDark);
-      }
+      const dark =
+        store.settings.themePreference === 'dark' ||
+        (store.settings.themePreference === 'system' &&
+          window.matchMedia('(prefers-color-scheme: dark)').matches);
+      root.classList.toggle('dark', dark);
+      root.style.setProperty('--accent-primary', preset.primary);
+      root.style.setProperty('--accent-hover', preset.hover);
+      root.style.setProperty('--accent-soft', dark ? preset.darkSoftBg : preset.softBg);
+      root.style.setProperty('--accent-ink', dark ? preset.darkSoftText : preset.softText);
     };
     applyTheme();
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     mq.addEventListener('change', applyTheme);
     return () => mq.removeEventListener('change', applyTheme);
-  }, [store.settings.themePreference]);
+  }, [store.settings.themePreference, store.settings.accentPreset]);
+
+  useEffect(() => {
+    const onSwUpdate = (e: Event) => {
+      const ce = e as CustomEvent<ServiceWorkerRegistration>;
+      if (ce.detail) setSwRegistration(ce.detail);
+    };
+    window.addEventListener('lekkachara:sw-update', onSwUpdate);
+    return () => window.removeEventListener('lekkachara:sw-update', onSwUpdate);
+  }, []);
+
+  const handleApplySwUpdate = () => {
+    if (!swRegistration?.waiting) {
+      window.location.reload();
+      return;
+    }
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener(
+        'controllerchange',
+        () => {
+          window.location.reload();
+        },
+        { once: true }
+      );
+    }
+    swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
+  };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -127,7 +159,13 @@ export function App() {
       window.matchMedia('(prefers-color-scheme: dark)').matches);
 
   const toggleLightDark = () => {
+    playPopTick(store.settings.soundEffects);
     void store.updateSettings({ themePreference: isDarkActive ? 'light' : 'dark' });
+  };
+
+  const switchTab = (tab: SectionTab) => {
+    playPopTick(store.settings.soundEffects);
+    setActiveTab(tab);
   };
 
   const navItems: { id: SectionTab; label: string; icon: typeof Wallet }[] = [
@@ -184,10 +222,10 @@ export function App() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => switchTab(item.id)}
                   className={`w-full px-3.5 py-2.5 rounded-2xl font-label text-sm font-semibold flex items-center gap-3 transition ${
                     active
-                      ? 'bg-[#E6F4EE] dark:bg-[#1E332B] text-[#2D755C] dark:text-[#84D1B5]'
+                      ? 'accent-soft-pill shadow-2xs'
                       : 'text-[#586377] dark:text-[#A6B1C4] hover:bg-black/5 dark:hover:bg-white/5'
                   }`}
                 >
@@ -198,10 +236,10 @@ export function App() {
             })}
             <button
               type="button"
-              onClick={() => setActiveTab('settings')}
+              onClick={() => switchTab('settings')}
               className={`w-full px-3.5 py-2.5 rounded-2xl font-label text-sm font-semibold flex items-center gap-3 transition ${
                 activeTab === 'settings'
-                  ? 'bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF]'
+                  ? 'accent-soft-pill shadow-2xs'
                   : 'text-[#586377] dark:text-[#A6B1C4] hover:bg-black/5 dark:hover:bg-white/5'
               }`}
             >
@@ -323,10 +361,10 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => setActiveTab('settings')}
+              onClick={() => switchTab('settings')}
               className={`p-2 rounded-full shadow-xs ${
                 activeTab === 'settings'
-                  ? 'bg-[#EFEAFF] text-[#6248B5] dark:bg-[#2B2542] dark:text-[#C5B6FF]'
+                  ? 'accent-soft-pill'
                   : 'bg-white dark:bg-[#161B26] text-[#647084]'
               }`}
               title="Settings"
@@ -337,6 +375,19 @@ export function App() {
         </header>
 
         <main className="flex-1 w-full max-w-4xl mx-auto px-4 pt-5 pb-28 md:py-8 md:px-8 space-y-5">
+          {swRegistration && (
+            <div className="px-4 py-2.5 rounded-2xl accent-soft-pill text-xs font-semibold flex items-center justify-between gap-3 animate-chime-pop">
+              <span>A fresh version of {APP_NAME} is ready!</span>
+              <button
+                type="button"
+                onClick={handleApplySwUpdate}
+                className="px-3 py-1 rounded-xl accent-btn text-[11px] font-bold flex items-center gap-1 shrink-0"
+              >
+                <RefreshCw className="w-3 h-3" /> Refresh
+              </button>
+            </div>
+          )}
+
           {joinBanner && (
             <div className="mb-4 px-4 py-2.5 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold flex items-center justify-between">
               <span>{joinBanner}</span>
@@ -347,26 +398,30 @@ export function App() {
           )}
 
           {activeTab === 'expenses' && (
-            <ExpensesSection
-              expenses={store.expenses}
-              categories={store.categories}
-              selectedYM={selectedYM}
-              onChangeYM={setSelectedYM}
-              budgetConfig={budgetConfig}
-              settings={store.settings}
-              onOpenAdd={openNewAdd}
-              onEdit={(exp) => {
-                setEditingExpense(exp);
-                setPrefill(null);
-                setQuickAddOpen(true);
-              }}
-              onDelete={store.deleteExpense}
-              getReceiptSignedUrl={store.getReceiptSignedUrl}
-            />
+            <div key="tab-expenses" className="animate-card-in">
+              <ExpensesSection
+                expenses={store.expenses}
+                categories={store.categories}
+                selectedYM={selectedYM}
+                onChangeYM={setSelectedYM}
+                budgetConfig={budgetConfig}
+                settings={store.settings}
+                onOpenAdd={openNewAdd}
+                onEdit={(exp) => {
+                  setEditingExpense(exp);
+                  setPrefill(null);
+                  setQuickAddOpen(true);
+                }}
+                onDelete={store.deleteExpense}
+                onJumpToBudget={() => switchTab('budget')}
+                getReceiptSignedUrl={store.getReceiptSignedUrl}
+              />
+            </div>
           )}
 
           {activeTab === 'budget' && (
-            <BudgetSection
+            <div key="tab-budget" className="animate-card-in">
+              <BudgetSection
               expenses={store.expenses}
               categories={store.categories}
               selectedYM={selectedYM}
@@ -381,9 +436,11 @@ export function App() {
               onRunRecurringNow={() => store.runDueRecurringNow(true)}
               settings={store.settings}
             />
+            </div>
           )}
 
           {activeTab === 'analytics' && (
+            <div key="tab-analytics" className="animate-card-in">
             <AnalyticsSection
               expenses={store.expenses}
               categories={store.categories}
@@ -393,9 +450,11 @@ export function App() {
               settings={store.settings}
               onBulkImport={store.bulkAddExpenses}
             />
+            </div>
           )}
 
           {activeTab === 'splits' && (
+            <div key="tab-splits" className="animate-card-in">
             <SplitsSection
               groups={store.groups}
               splitExpenses={store.splitExpenses}
@@ -414,9 +473,11 @@ export function App() {
               onDeleteSplitExpense={store.deleteSplitExpense}
               uploadReceipt={store.uploadReceipt}
             />
+            </div>
           )}
 
           {activeTab === 'settings' && (
+            <div key="tab-settings" className="animate-card-in">
             <SettingsSection
               user={store.user}
               syncing={store.syncing}
@@ -435,19 +496,39 @@ export function App() {
               onRestoreBackup={store.restoreFullBackupJson}
               onResetLocal={store.resetLocalData}
             />
+            </div>
           )}
         </main>
       </div>
 
-      {/* Global Floating Undo Toast */}
+      {/* Global Floating Chime & Undo Prompt */}
       {store.undoToast && (
-        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-[#171C26] dark:bg-white text-white dark:text-[#171C26] px-4 py-2.5 shadow-xl flex items-center justify-between gap-3 animate-sheet-up">
-          <span className="text-xs font-medium truncate">{store.undoToast.label}</span>
-          <div className="flex items-center gap-2 shrink-0">
+        <div
+          key={store.undoToast.id}
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md rounded-2xl bg-[#171C26] dark:bg-white text-white dark:text-[#171C26] px-4 py-3 shadow-2xl flex items-center justify-between gap-3 animate-chime-pop border border-white/10 dark:border-black/10"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            {store.undoToast.tone === 'success' && (
+              <span
+                style={{ backgroundColor: accent.primary }}
+                className="w-7 h-7 rounded-xl text-white flex items-center justify-center shrink-0"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="text-xs font-bold truncate">{store.undoToast.label}</p>
+              {store.undoToast.detail && (
+                <p className="text-[11px] opacity-80 truncate">{store.undoToast.detail}</p>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => void store.triggerUndo()}
-              className="px-2.5 py-1 rounded-xl bg-[#5EA38C] text-white text-xs font-bold flex items-center gap-1"
+              style={{ backgroundColor: accent.primary }}
+              className="px-2.5 py-1.5 rounded-xl text-white text-xs font-bold flex items-center gap-1 hover:opacity-90"
             >
               <RotateCcw className="w-3 h-3" /> Undo
             </button>
@@ -472,9 +553,10 @@ export function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => switchTab(item.id)}
+                style={active ? { color: accent.primary } : undefined}
                 className={`flex flex-col items-center py-1 font-label text-[10px] font-semibold transition ${
-                  active ? 'text-[#5EA38C]' : 'text-[#647084] dark:text-[#9AA5B8]'
+                  active ? '' : 'text-[#647084] dark:text-[#9AA5B8]'
                 }`}
               >
                 <Icon className="w-5 h-5 mb-0.5" />
@@ -502,9 +584,10 @@ export function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => switchTab(item.id)}
+                style={active ? { color: accent.primary } : undefined}
                 className={`flex flex-col items-center py-1 font-label text-[10px] font-semibold transition ${
-                  active ? 'text-[#5EA38C]' : 'text-[#647084] dark:text-[#9AA5B8]'
+                  active ? '' : 'text-[#647084] dark:text-[#9AA5B8]'
                 }`}
               >
                 <Icon className="w-5 h-5 mb-0.5" />
@@ -520,6 +603,9 @@ export function App() {
         onClose={() => setQuickAddOpen(false)}
         categories={store.categories}
         defaultPaymentMethod={store.settings.defaultPaymentMethod}
+        defaultIsExtra={store.settings.quickAddDefaultExtra}
+        currencySymbol={store.settings.currencySymbol}
+        soundEnabled={store.settings.soundEffects}
         editingExpense={editingExpense}
         prefill={prefill}
         onSave={handleSaveExpense}

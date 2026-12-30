@@ -4,19 +4,27 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --surface-bg: #f5f7fc;
     --surface-card: #ffffff;
     --surface-subtle: #edf1f8;
     --ink-primary: #141923;
     --ink-secondary: #586377;
+    --accent-primary: #5ea38c;
+    --accent-hover: #4e8f79;
+    --accent-soft: #e6f4ee;
+    --accent-ink: #2d755c;
   }
 
   .dark {
+    color-scheme: dark;
     --surface-bg: #0d1017;
     --surface-card: #161b26;
     --surface-subtle: #1f2636;
     --ink-primary: #f5f7fc;
     --ink-secondary: #a6b1c4;
+    --accent-soft: #1e332b;
+    --accent-ink: #84d1b5;
   }
 
   html,
@@ -28,6 +36,14 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overscroll-behavior-y: contain;
+    transition: background-color 0.28s ease, color 0.22s ease;
+  }
+
+  /* Ensure native form controls respect dark mode cleanly */
+  .dark select,
+  .dark input,
+  .dark textarea {
+    color-scheme: dark;
   }
 
   /* Minimalist dedicated numeral font for all numbers & amounts */
@@ -84,10 +100,27 @@ h3 {
   background: linear-gradient(135deg, #161b26 0%, #211c34 55%, #291c28 100%);
 }
 
+.accent-btn {
+  background-color: var(--accent-primary);
+  color: #ffffff;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, box-shadow 0.2s ease;
+}
+.accent-btn:hover {
+  background-color: var(--accent-hover);
+}
+.accent-btn:active {
+  transform: scale(0.97);
+}
+
+.accent-soft-pill {
+  background-color: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
 @keyframes sheetUp {
   from {
     opacity: 0;
-    transform: translateY(16px) scale(0.985);
+    transform: translateY(18px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -95,8 +128,42 @@ h3 {
   }
 }
 
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes chimePop {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .animate-sheet-up {
-  animation: sheetUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: sheetUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-card-in {
+  animation: cardIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-chime-pop {
+  animation: chimePop 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 ::-webkit-scrollbar {

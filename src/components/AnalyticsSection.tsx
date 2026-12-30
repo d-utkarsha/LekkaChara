@@ -47,6 +47,7 @@ export function AnalyticsSection({
 
   const decimals = settings.showDecimals ? 2 : 0;
   const hideAmounts = settings.hideAmounts;
+  const curSymbol = settings.currencySymbol ?? '₹';
 
   const availableYears = useMemo(() => {
     const set = new Set<number>([2026, 2027, activeYear]);
@@ -194,7 +195,7 @@ export function AnalyticsSection({
                   onClick={() => onChangeYM(`${y}-${selectedYM.slice(5, 7)}`)}
                   className={`px-2.5 py-1 rounded-xl text-xs font-semibold transition ${
                     y === activeYear
-                      ? 'bg-[#5EA38C] text-white shadow-xs'
+                      ? 'accent-btn shadow-xs'
                       : 'text-[#647084] dark:text-[#9AA5B8]'
                   }`}
                 >
@@ -211,7 +212,7 @@ export function AnalyticsSection({
               Year Total
             </span>
             <p className="font-num text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
-              {formatINR(yearSummary.totalYear, hideAmounts, decimals)}
+              {formatINR(yearSummary.totalYear, hideAmounts, decimals, curSymbol)}
             </p>
           </div>
           <div className="rounded-2xl bg-[#EFEAFF]/85 dark:bg-[#241E38] p-3.5">
@@ -219,7 +220,7 @@ export function AnalyticsSection({
               Active Mo Avg
             </span>
             <p className="font-num text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
-              {formatINR(yearSummary.avgActiveMonth, hideAmounts, decimals)}
+              {formatINR(yearSummary.avgActiveMonth, hideAmounts, decimals, curSymbol)}
             </p>
           </div>
           <div className="rounded-2xl bg-[#FFEAF1]/85 dark:bg-[#3B222C]/75 p-3.5">
@@ -227,7 +228,7 @@ export function AnalyticsSection({
               Highest ({yearSummary.totalYear > 0 ? yearSummary.highest.fullName.slice(0, 3) : '—'})
             </span>
             <p className="font-num text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
-              {formatINR(yearSummary.highest.total, hideAmounts, decimals)}
+              {formatINR(yearSummary.highest.total, hideAmounts, decimals, curSymbol)}
             </p>
           </div>
           <div className="rounded-2xl bg-[#E6F4EE]/85 dark:bg-[#1E332B]/75 p-3.5">
@@ -235,7 +236,7 @@ export function AnalyticsSection({
               Lowest ({yearSummary.totalYear > 0 ? yearSummary.lowest.fullName.slice(0, 3) : '—'})
             </span>
             <p className="font-num text-lg font-bold tabular-nums text-[#141923] dark:text-white mt-1">
-              {formatINR(yearSummary.lowest.total, hideAmounts, decimals)}
+              {formatINR(yearSummary.lowest.total, hideAmounts, decimals, curSymbol)}
             </p>
           </div>
         </div>
@@ -255,6 +256,8 @@ export function AnalyticsSection({
           yearMonth={selectedYM}
           budgetConfig={budgetConfig}
           ownerName={settings.displayName}
+          currencySymbol={curSymbol}
+          soundEnabled={settings.soundEffects}
         />
 
         <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-dashed border-[#5EA38C]/50 bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer hover:border-[#5EA38C] transition">
@@ -294,7 +297,7 @@ export function AnalyticsSection({
             Daily Trend — {label} ({selectedMonthDailyData.length} days)
           </h3>
           <span className="text-[11px] text-[#647084] dark:text-[#9AA5B8]">
-            Dashed line: {formatINR(dailyTarget, hideAmounts)}/day target
+            Dashed line: {formatINR(dailyTarget, hideAmounts, 0, curSymbol)}/day target
           </span>
         </div>
         <div className="h-56 w-full">
@@ -310,7 +313,7 @@ export function AnalyticsSection({
               <XAxis dataKey="day" tick={{ fontSize: 10 }} />
               <YAxis tick={{ fontSize: 10 }} width={42} />
               <Tooltip
-                formatter={(val) => [`₹${Number(val).toLocaleString('en-IN')}`, 'Spent']}
+                formatter={(val) => [`${curSymbol}${Number(val).toLocaleString('en-IN')}`, 'Spent']}
                 labelFormatter={(d) => `Day ${d}`}
               />
               <ReferenceLine y={dailyTarget} stroke="#E5A93C" strokeDasharray="4 4" />
@@ -337,7 +340,7 @@ export function AnalyticsSection({
               <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.12} />
               <XAxis dataKey="month" tick={{ fontSize: 10 }} />
               <YAxis tick={{ fontSize: 10 }} width={46} />
-              <Tooltip formatter={(val) => `₹${Number(val).toLocaleString('en-IN')}`} />
+              <Tooltip formatter={(val) => `${curSymbol}${Number(val).toLocaleString('en-IN')}`} />
               <Bar dataKey="daily" stackId="a" name="Daily" fill="#6E9FE0" radius={[0, 0, 6, 6]} />
               <Bar dataKey="extra" stackId="a" name="Extra" fill="#9B89D9" radius={[6, 6, 0, 0]} />
             </BarChart>
@@ -370,7 +373,7 @@ export function AnalyticsSection({
                         <Cell key={entry.name} fill={entry.color} />
                       ))}
                     </Pie>
-                    <Tooltip formatter={(val) => `₹${Number(val).toLocaleString('en-IN')}`} />
+                    <Tooltip formatter={(val) => `${curSymbol}${Number(val).toLocaleString('en-IN')}`} />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
@@ -382,7 +385,7 @@ export function AnalyticsSection({
                         {c.icon} {c.name}
                       </span>
                       <span className="tabular-nums text-[#647084] dark:text-[#9AA5B8]">
-                        {formatINR(c.value, hideAmounts, decimals)} ({c.pct}%)
+                        {formatINR(c.value, hideAmounts, decimals, curSymbol)} ({c.pct}%)
                       </span>
                     </div>
                     <div className="h-1.5 rounded-full bg-[#F0F2F7] dark:bg-[#1F2636] overflow-hidden">

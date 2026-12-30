@@ -130,6 +130,7 @@ export function SplitsSection({
 
   const decimals = settings.showDecimals ? 2 : 0;
   const hideAmounts = settings.hideAmounts;
+  const curSymbol = settings.currencySymbol ?? '₹';
 
   const activeGroup = useMemo(
     () => groups.find((g) => g.id === activeGroupId) ?? groups[0] ?? null,
@@ -623,9 +624,9 @@ export function SplitsSection({
                     )}
                   </div>
                   <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
-                    Total shared: {formatINR(summary.totalGroupSpend, hideAmounts, decimals)}
+                    Total shared: {formatINR(summary.totalGroupSpend, hideAmounts, decimals, curSymbol)}
                     {activeGroup.budgetLimit
-                      ? ` / Budget ${formatINR(activeGroup.budgetLimit, hideAmounts, decimals)}`
+                      ? ` / Budget ${formatINR(activeGroup.budgetLimit, hideAmounts, decimals, curSymbol)}`
                       : ''}
                   </p>
                 </div>
@@ -676,9 +677,9 @@ export function SplitsSection({
                   }`}
                 >
                   {summary.selfNet > 0.01
-                    ? `Owed to you: ${formatINR(summary.selfNet, hideAmounts, decimals)}`
+                    ? `Owed to you: ${formatINR(summary.selfNet, hideAmounts, decimals, curSymbol)}`
                     : summary.selfNet < -0.01
-                    ? `You owe: ${formatINR(Math.abs(summary.selfNet), hideAmounts, decimals)}`
+                    ? `You owe: ${formatINR(Math.abs(summary.selfNet), hideAmounts, decimals, curSymbol)}`
                     : 'All settled up'}
                 </p>
               </div>
@@ -752,7 +753,7 @@ export function SplitsSection({
                         <ArrowRight className="w-3.5 h-3.5 text-[#A66E12]" />
                         <span>{s.toName}</span>
                         <span className="font-bold tabular-nums text-[#A66E12] dark:text-[#F5CC7A] ml-1">
-                          {formatINR(s.amount, hideAmounts, decimals)}
+                          {formatINR(s.amount, hideAmounts, decimals, curSymbol)}
                         </span>
                       </div>
                       <button
@@ -818,14 +819,14 @@ export function SplitsSection({
                                 {exp.expenseDate} • {exp.categoryName} •{' '}
                                 <strong>{payer?.name ?? 'Someone'}</strong> paid
                                 {!exp.isSettlement &&
-                                  ` • Your share: ${formatINR(myShare, hideAmounts, decimals)}`}
+                                  ` • Your share: ${formatINR(myShare, hideAmounts, decimals, curSymbol)}`}
                               </p>
                             </div>
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0">
                             <span className="text-sm font-bold tabular-nums text-[#171C26] dark:text-white mr-1">
-                              {formatINR(exp.amount, hideAmounts, decimals)}
+                              {formatINR(exp.amount, hideAmounts, decimals, curSymbol)}
                             </span>
                             {!exp.isSettlement && (
                               <button
@@ -864,7 +865,7 @@ export function SplitsSection({
                     Total Group Spend
                   </span>
                   <p className="font-display text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
-                    {formatINR(summary.totalGroupSpend, hideAmounts, decimals)}
+                    {formatINR(summary.totalGroupSpend, hideAmounts, decimals, curSymbol)}
                   </p>
                 </div>
                 <div className="rounded-3xl bg-[#E8F2FF]/80 dark:bg-[#1A263A] p-3.5">
@@ -880,7 +881,7 @@ export function SplitsSection({
                     Avg / Bill
                   </span>
                   <p className="font-display text-lg font-bold tabular-nums text-[#171C26] dark:text-white mt-0.5">
-                    {formatINR(splitAnalytics.avgPerBill, hideAmounts, decimals)}
+                    {formatINR(splitAnalytics.avgPerBill, hideAmounts, decimals, curSymbol)}
                   </p>
                 </div>
                 <div className="rounded-3xl bg-[#FFEFE6]/80 dark:bg-[#2F211B] p-3.5">
@@ -889,7 +890,7 @@ export function SplitsSection({
                   </span>
                   <p className="font-display text-sm font-bold text-[#171C26] dark:text-white mt-1 truncate">
                     {splitAnalytics.topPayer
-                      ? `${splitAnalytics.topPayer.name} (${formatINR(splitAnalytics.topPayer.paid, hideAmounts)})`
+                      ? `${splitAnalytics.topPayer.name} (${formatINR(splitAnalytics.topPayer.paid, hideAmounts, 0, curSymbol)})`
                       : '—'}
                   </p>
                 </div>
@@ -906,7 +907,7 @@ export function SplitsSection({
                       <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.12} />
                       <XAxis dataKey="name" tick={{ fontSize: 11 }} />
                       <YAxis tick={{ fontSize: 10 }} width={46} />
-                      <Tooltip formatter={(val) => `₹${Number(val).toLocaleString('en-IN')}`} />
+                      <Tooltip formatter={(val) => `${curSymbol}${Number(val).toLocaleString('en-IN')}`} />
                       <Bar dataKey="paid" name="Paid" fill="#5EA38C" radius={[6, 6, 0, 0]} />
                       <Bar dataKey="share" name="Owed Share" fill="#9B89D9" radius={[6, 6, 0, 0]} />
                     </BarChart>
@@ -939,7 +940,7 @@ export function SplitsSection({
                                 <Cell key={c.name} fill={c.color} />
                               ))}
                             </Pie>
-                            <Tooltip formatter={(val) => `₹${Number(val).toLocaleString('en-IN')}`} />
+                            <Tooltip formatter={(val) => `${curSymbol}${Number(val).toLocaleString('en-IN')}`} />
                           </PieChart>
                         </ResponsiveContainer>
                       </div>
@@ -950,7 +951,7 @@ export function SplitsSection({
                               {c.icon} {c.name}
                             </span>
                             <span className="tabular-nums text-[#647084]">
-                              {formatINR(c.value, hideAmounts, decimals)} ({c.pct}%)
+                              {formatINR(c.value, hideAmounts, decimals, curSymbol)} ({c.pct}%)
                             </span>
                           </div>
                         ))}
@@ -972,7 +973,7 @@ export function SplitsSection({
                           <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.12} />
                           <XAxis dataKey="date" tick={{ fontSize: 10 }} />
                           <YAxis tick={{ fontSize: 10 }} width={40} />
-                          <Tooltip formatter={(val) => `₹${Number(val).toLocaleString('en-IN')}`} />
+                          <Tooltip formatter={(val) => `${curSymbol}${Number(val).toLocaleString('en-IN')}`} />
                           <Area
                             type="monotone"
                             dataKey="amount"
@@ -1005,7 +1006,7 @@ export function SplitsSection({
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => exportSplitReportPdf(activeGroup, groupExpenses)}
+                    onClick={() => exportSplitReportPdf(activeGroup, groupExpenses, curSymbol)}
                     className="px-3 py-1.5 rounded-xl bg-[#FFEAF1] dark:bg-[#3B222C] text-[#B5436B] dark:text-[#FF9EBF] text-xs font-semibold flex items-center gap-1"
                   >
                     <FileText className="w-3.5 h-3.5" /> PDF Report
@@ -1076,11 +1077,11 @@ export function SplitsSection({
                           <td className="py-2.5 pr-3">{payer}</td>
                           {activeGroup.members.map((m) => (
                             <td key={m.id} className="py-2.5 pr-3 text-right tabular-nums text-[#647084]">
-                              {formatINR(e.splits[m.id] ?? 0, hideAmounts, decimals)}
+                              {formatINR(e.splits[m.id] ?? 0, hideAmounts, decimals, curSymbol)}
                             </td>
                           ))}
                           <td className="py-2.5 text-right font-bold tabular-nums">
-                            {formatINR(e.amount, hideAmounts, decimals)}
+                            {formatINR(e.amount, hideAmounts, decimals, curSymbol)}
                           </td>
                         </tr>
                       );

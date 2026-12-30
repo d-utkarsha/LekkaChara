@@ -235,25 +235,115 @@ export async function importWorkbookOrCsv(
   return parseWorkbookArrayBuffer(buf, file.name, targetYear);
 }
 
+const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 export function buildExcelWorkbook(expenses: Expense[], year: number): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
+  const yearExpenses = expenses.filter((e) => e.expenseDate.startsWith(String(year)));
 
+  // Sheet 1: Summary & KPIs
+  const summaryRows: (string | number)[][] = [
+    [`LekkaChara Annual & Monthly Summary (${year})`],
+    [],
+    ['Month', 'Days', 'Daily Spend', 'Extra Spend', 'Grand Total', 'Daily Avg (Full Month)', 'Entries'],
+  ];
+
+  let annualDaily = 0;
+  let annualExtra = 0;
+  for (let m = 0; m < 12; m++) {
+    const ym = `${year}-${String(m + 1).padStart(2, '0')}`;
+    const days = getDaysInMonth(year, m);
+    const mExpenses = yearExpenses.filter((e) => e.expenseDate.startsWith(ym));
+    const reg = mExpenses.filter((e) => !e.isExtra).reduce((s, e) => s + e.amount, 0);
+    const ext = mExpenses.filter((e) => e.isExtra).reduce((s, e) => s + e.amount, 0);
+    annualDaily += reg;
+    annualExtra += ext;
+    summaryRows.push([
+      `${MONTH_NAMES[m]} ${year}`,
+      days,
+      Math.round(reg * 100) / 100,
+      Math.round(ext * 100) / 100,
+      Math.round((reg + ext) * 100) / 100,
+      Math.round((reg / days) * 100) / 100,
+      mExpenses.length,
+    ]);
+  }
+  const totalYearDays = 365 + (getDaysInMonth(year, 1) === 29 ? 1 : 0);
+  summaryRows.push([
+    'Annual Total',
+    totalYearDays,
+    Math.round(annualDaily * 100) / 100,
+    Math.round(annualExtra * 100) / 100,
+    Math.round((annualDaily + annualExtra) * 100) / 100,
+    Math.round((annualDaily / totalYearDays) * 100) / 100,
+    yearExpenses.length,
+  ]);
+
+  // Category Breakdown on Summary sheet
+  summaryRows.push([], ['Category Breakdown', 'Total Amount', 'Share (%)', 'Entries']);
+  const catTotals = new Map<string, { total: number; count: number }>();
+  for (const e of yearExpenses) {
+    const prev = catTotals.get(e.categoryName) ?? { total: 0, count: 0 };
+    catTotals.set(e.categoryName, { total: prev.total + e.amount, count: prev.count + 1 });
+  }
+  const grandTotal = annualDaily + annualExtra || 1;
+  Array.from(catTotals.entries())
+    .sort((a, b) => b[1].total - a[1].total)
+    .forEach(([cat, info]) => {
+      summaryRows.push([
+        cat,
+        Math.round(info.total * 100) / 100,
+        Math.round((info.total / grandTotal) * 1000) / 10,
+        info.count,
+      ]);
+    });
+
+  const summarySheet = XLSX.utils.aoa_to_sheet(summaryRows);
+  summarySheet['!cols'] = [
+    { wch: 22 },
+    { wch: 12 },
+    { wch: 14 },
+    { wch: 14 },
+    { wch: 14 },
+    { wch: 20 },
+    { wch: 10 },
+  ];
+  XLSX.utils.book_append_sheet(wb, summarySheet, 'Summary & KPIs');
+
+  // Sheet 2: Transaction Log with Month & Weekday
   const logRows = expenses
     .slice()
     .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate))
-    .map((e) => ({
-      Date: e.expenseDate,
-      Category: e.categoryName,
-      Type: e.isExtra ? 'Extra' : 'Daily',
-      Amount: e.amount,
-      Payment: e.paymentMethod,
-      Note: e.note,
-      Tags: e.tags.join(', '),
-    }));
+    .map((e) => {
+      const [yy, mm, dd] = e.expenseDate.split('-').map(Number);
+      const dt = yy && mm && dd ? new Date(yy, mm - 1, dd) : null;
+      return {
+        Date: e.expenseDate,
+        Month: mm ? `${MONTH_NAMES[mm - 1] ?? ''} ${yy}` : '',
+        Weekday: dt ? WEEKDAY_NAMES[dt.getDay()] : '',
+        Category: e.categoryName,
+        Type: e.isExtra ? 'Extra' : 'Daily',
+        Amount: e.amount,
+        Payment: e.paymentMethod,
+        Note: e.note,
+        Tags: e.tags.join(', '),
+      };
+    });
   const logSheet = XLSX.utils.json_to_sheet(logRows);
+  logSheet['!cols'] = [
+    { wch: 12 },
+    { wch: 12 },
+    { wch: 9 },
+    { wch: 14 },
+    { wch: 8 },
+    { wch: 12 },
+    { wch: 12 },
+    { wch: 32 },
+    { wch: 18 },
+  ];
   XLSX.utils.book_append_sheet(wb, logSheet, 'Transaction Log');
 
-  const yearExpenses = expenses.filter((e) => e.expenseDate.startsWith(String(year)));
+  // Sheet 3: Year Daily Matrix
   const matrix: (string | number)[][] = [
     [`MOBILE DAILY TOTAL ENTRY (${year})`],
     ['Day', ...MONTH_NAMES],
@@ -290,29 +380,36 @@ export function buildExcelWorkbook(expenses: Expense[], year: number): XLSX.Work
   matrix.push(dailyTotalsRow, extraRow, grandRow);
 
   const matrixSheet = XLSX.utils.aoa_to_sheet(matrix);
+  matrixSheet['!cols'] = [{ wch: 16 }, ...MONTH_NAMES.map(() => ({ wch: 11 }))];
   XLSX.utils.book_append_sheet(wb, matrixSheet, `${year} Matrix`);
   return wb;
 }
 
 export function exportToExcelWorkbook(expenses: Expense[], year: number) {
   const wb = buildExcelWorkbook(expenses, year);
-  XLSX.writeFile(wb, `Expenses_${year}.xlsx`);
+  XLSX.writeFile(wb, `LekkaChara_Expenses_${year}.xlsx`);
 }
 
 export function exportToCsvForSheets(expenses: Expense[]) {
-  const headers = ['Date', 'Category', 'Type', 'Amount', 'Payment', 'Note', 'Tags'];
+  const headers = ['Date', 'Month', 'Weekday', 'Category', 'Type', 'Amount', 'Payment', 'Note', 'Tags'];
   const rows = expenses
     .slice()
     .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate))
-    .map((e) => [
-      e.expenseDate,
-      e.categoryName,
-      e.isExtra ? 'Extra' : 'Daily',
-      e.amount.toString(),
-      e.paymentMethod,
-      `"${e.note.replace(/"/g, '""')}"`,
-      `"${e.tags.join(', ').replace(/"/g, '""')}"`,
-    ]);
+    .map((e) => {
+      const [yy, mm, dd] = e.expenseDate.split('-').map(Number);
+      const dt = yy && mm && dd ? new Date(yy, mm - 1, dd) : null;
+      return [
+        e.expenseDate,
+        mm ? `${MONTH_NAMES[mm - 1] ?? ''} ${yy}` : '',
+        dt ? WEEKDAY_NAMES[dt.getDay()] : '',
+        e.categoryName,
+        e.isExtra ? 'Extra' : 'Daily',
+        e.amount.toString(),
+        e.paymentMethod,
+        `"${e.note.replace(/"/g, '""')}"`,
+        `"${e.tags.join(', ').replace(/"/g, '""')}"`,
+      ];
+    });
   const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

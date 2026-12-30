@@ -5,9 +5,12 @@ import {
   clampDayToMonth,
   computeGroupSummary,
   computeMonthBudgetStats,
+  computeWeeklyBreakdown,
   formatINR,
   getDaysInMonth,
   isValidISODate,
+  syncBudgetFromDaily,
+  syncDailyFromBudget,
 } from '../finance';
 import type { Expense, MonthlyBudget, SplitExpense, SplitGroup } from '../../types';
 
@@ -298,5 +301,69 @@ describe('1-on-1 & Group Split ledger math', () => {
     // Validation when 0 members are ticked
     const empty = calculateSplitShares(members, [], 'me', 'equal', 500);
     expect(empty.error).not.toBeNull();
+  });
+
+  it('mutually syncs daily target and monthly budget across 28/29/30/31-day months', () => {
+    expect(syncBudgetFromDaily(220, 2026, 11)).toBe(6820); // Dec (31 days)
+    expect(syncBudgetFromDaily(220, 2026, 10)).toBe(6600); // Nov (30 days)
+    expect(syncBudgetFromDaily(220, 2026, 1)).toBe(6160);  // Feb 2026 (28 days)
+    expect(syncBudgetFromDaily(220, 2028, 1)).toBe(6380);  // Feb 2028 (29 days)
+    expect(syncDailyFromBudget(6820, 2026, 11)).toBe(220);
+    expect(syncDailyFromBudget(6160, 2026, 1)).toBe(220);
+
+    const febStats = computeMonthBudgetStats(
+      [],
+      '2026-02',
+      { yearMonth: '2026-02', budgetAmount: 6160, targetDaily: 220, includeExtra: false },
+      new Date('2026-02-01T09:00:00')
+    );
+    expect(febStats.targetDaily).toBe(220);
+    expect(febStats.maxAllowedPerDay).toBe(220);
+  });
+
+  it('computes 5-bucket weekly breakdown accurately', () => {
+    const sample: Expense[] = [
+      {
+        id: 'w1',
+        amount: 200,
+        expenseDate: '2026-12-03',
+        categoryName: 'Food',
+        isExtra: false,
+        paymentMethod: 'UPI',
+        note: '',
+        tags: [],
+        createdAt: '2026-12-03T10:00:00Z',
+      },
+      {
+        id: 'w2',
+        amount: 350,
+        expenseDate: '2026-12-10',
+        categoryName: 'Food',
+        isExtra: false,
+        paymentMethod: 'UPI',
+        note: '',
+        tags: [],
+        createdAt: '2026-12-10T10:00:00Z',
+      },
+      {
+        id: 'w5',
+        amount: 500,
+        expenseDate: '2026-12-31',
+        categoryName: 'Travel',
+        isExtra: true,
+        paymentMethod: 'Card',
+        note: '',
+        tags: [],
+        createdAt: '2026-12-31T10:00:00Z',
+      },
+    ];
+    const dailyOnlyWeeks = computeWeeklyBreakdown(sample, '2026-12', false);
+    expect(dailyOnlyWeeks).toHaveLength(5);
+    expect(dailyOnlyWeeks[0].total).toBe(200);
+    expect(dailyOnlyWeeks[1].total).toBe(350);
+    expect(dailyOnlyWeeks[4].total).toBe(0);
+
+    const allWeeks = computeWeeklyBreakdown(sample, '2026-12', true);
+    expect(allWeeks[4].total).toBe(500);
   });
 });

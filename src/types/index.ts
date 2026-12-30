@@ -14,6 +14,8 @@ export type PaymentMethod = 'BHIM UPI' | 'UPI' | 'Cash' | 'Card' | 'NetBanking';
 
 export type AccentPreset = 'sage' | 'sky' | 'lavender' | 'peach';
 
+export type CurrencySymbol = '₹' | '$' | '€' | '£';
+
 export interface Category {
   id: string;
   name: string;
@@ -42,6 +44,7 @@ export interface Expense {
 export interface MonthlyBudget {
   yearMonth: string; // YYYY-MM
   budgetAmount: number;
+  targetDaily?: number;
   includeExtra: boolean;
 }
 
@@ -102,17 +105,23 @@ export interface SplitExpense {
 
 export interface AppSettings {
   displayName: string;
+  defaultDailyTarget: number;
   defaultMonthlyBudget: number;
   includeExtraInBudget: boolean;
   defaultPaymentMethod: PaymentMethod;
+  defaultLandingTab: Exclude<SectionTab, 'settings'>;
+  quickAddDefaultExtra: boolean;
+  currencySymbol: CurrencySymbol;
   weekStartsOn: 'sunday' | 'monday';
   dateFormat: 'DD/MM/YYYY' | 'YYYY-MM-DD';
   showDecimals: boolean;
   warningThresholdPct: 70 | 80 | 90;
   compactList: boolean;
+  soundEffects: boolean;
   accentPreset: AccentPreset;
   themePreference: 'light' | 'dark' | 'system';
   hideAmounts: boolean;
+  autoHideOnLaunch: boolean;
   pinHash: string | null;
 }
 

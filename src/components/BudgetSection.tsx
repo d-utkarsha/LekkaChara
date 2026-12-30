@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Edit3, Flame, Plus, Repeat, ShieldAlert, Trash2 } from 'lucide-react';
-import { PAYMENT_METHODS } from '../lib/constants';
-import { computeMonthBudgetStats, formatINR, parseYearMonth } from '../lib/finance';
+import { Edit3, Flame, Plus, Repeat, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
+import { PASTEL_STYLES, PAYMENT_METHODS } from '../lib/constants';
+import {
+  computeMonthBudgetStats,
+  formatINR,
+  parseYearMonth,
+  syncBudgetFromDaily,
+  syncDailyFromBudget,
+} from '../lib/finance';
 import type {
   AppSettings,
   Category,
@@ -19,7 +25,7 @@ interface BudgetSectionProps {
   selectedYM: string;
   onChangeYM: (ym: string) => void;
   budgetConfig: MonthlyBudget;
-  onSaveBudget: (b: MonthlyBudget) => Promise<void>;
+  onSaveBudget: (b: MonthlyBudget, alsoSetDefaultDaily?: boolean) => Promise<void>;
   recurring: RecurringExpense[];
   onAddRecurring: (r: Omit<RecurringExpense, 'id'>) => Promise<void>;
   onUpdateRecurring: (id: string, patch: Partial<RecurringExpense>) => Promise<void>;
@@ -44,8 +50,17 @@ export function BudgetSection({
   onRunRecurringNow,
   settings,
 }: BudgetSectionProps) {
+  const { year, monthIndex0, label } = parseYearMonth(selectedYM);
+
   const [editingBudget, setEditingBudget] = useState(false);
-  const [budgetDraft, setBudgetDraft] = useState(String(budgetConfig.budgetAmount));
+  const [monthlyDraft, setMonthlyDraft] = useState(String(budgetConfig.budgetAmount));
+  const [dailyDraft, setDailyDraft] = useState(
+    String(
+      budgetConfig.targetDaily ??
+        syncDailyFromBudget(budgetConfig.budgetAmount, year, monthIndex0)
+    )
+  );
+  const [applyDefaultDaily, setApplyDefaultDaily] = useState(false);
 
   const [recOpen, setRecOpen] = useState(false);
   const [editingRecId, setEditingRecId] = useState<string | null>(null);
@@ -58,12 +73,32 @@ export function BudgetSection({
 
   const decimals = settings.showDecimals ? 2 : 0;
   const hideAmounts = settings.hideAmounts;
+  const sym = settings.currencySymbol;
 
   const stats = useMemo(
     () => computeMonthBudgetStats(expenses, selectedYM, budgetConfig),
     [expenses, selectedYM, budgetConfig]
   );
-  const { label } = parseYearMonth(selectedYM);
+
+  // Per-Category Monthly Caps tracking
+  const categoryCapStats = useMemo(() => {
+    const capped = categories.filter((c) => c.monthlyCap && c.monthlyCap > 0);
+    if (capped.length === 0) return [];
+    const monthExp = expenses.filter((e) => e.expenseDate.startsWith(selectedYM));
+    return capped.map((cat) => {
+      const spent = monthExp
+        .filter((e) => e.categoryName === cat.name)
+        .reduce((s, e) => s + e.amount, 0);
+      const cap = cat.monthlyCap ?? 1;
+      return {
+        cat,
+        spent,
+        cap,
+        pct: Math.min(100, Math.round((spent / cap) * 100)),
+        over: spent > cap,
+      };
+    });
+  }, [categories, expenses, selectedYM]);
 
   const ringRadius = 46;
   const ringCirc = 2 * Math.PI * ringRadius;
@@ -73,17 +108,48 @@ export function BudgetSection({
       ? '#E27D9E'
       : stats.progressPct >= settings.warningThresholdPct
       ? '#E5A93C'
-      : '#5EA38C';
+      : 'var(--accent-primary)';
 
-  const handleSaveBudget = async (e: React.FormEvent) => {
+  const openMutualEditor = () => {
+    const curDaily =
+      budgetConfig.targetDaily ?? syncDailyFromBudget(budgetConfig.budgetAmount, year, monthIndex0);
+    setMonthlyDraft(String(Math.round(budgetConfig.budgetAmount * 100) / 100));
+    setDailyDraft(String(curDaily));
+    setApplyDefaultDaily(false);
+    setEditingBudget(true);
+  };
+
+  const handleDailyDraftChange = (val: string) => {
+    setDailyDraft(val);
+    const num = Number(val);
+    if (!Number.isNaN(num) && num >= 0) {
+      setMonthlyDraft(String(syncBudgetFromDaily(num, year, monthIndex0)));
+    }
+  };
+
+  const handleMonthlyDraftChange = (val: string) => {
+    setMonthlyDraft(val);
+    const num = Number(val);
+    if (!Number.isNaN(num) && num >= 0) {
+      setDailyDraft(String(syncDailyFromBudget(num, year, monthIndex0)));
+    }
+  };
+
+  const handleSaveMutualBudget = async (e: React.FormEvent) => {
     e.preventDefault();
-    const num = Number(budgetDraft);
-    if (Number.isNaN(num) || num < 0) return;
-    await onSaveBudget({
-      ...budgetConfig,
-      yearMonth: selectedYM,
-      budgetAmount: num,
-    });
+    const monthly = Number(monthlyDraft);
+    const daily = Number(dailyDraft);
+    if (Number.isNaN(monthly) || monthly < 0 || Number.isNaN(daily) || daily < 0) return;
+
+    await onSaveBudget(
+      {
+        ...budgetConfig,
+        yearMonth: selectedYM,
+        budgetAmount: Math.round(monthly * 100) / 100,
+        targetDaily: Math.round(daily * 100) / 100,
+      },
+      applyDefaultDaily
+    );
     setEditingBudget(false);
   };
 
@@ -141,13 +207,62 @@ export function BudgetSection({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Header & Budget Ring Card */}
+    <div className="space-y-5 animate-card-in">
+      {/* TOP HIGHLIGHTED HERO STRIP: Max Allowed/Day & Daily Average */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="rounded-3xl bg-gradient-to-br from-[#E6F4EE] via-[#EFF9F5] to-[#E8F2FF] dark:from-[#182E26] dark:via-[#192829] dark:to-[#1A2538] p-5 sm:p-6 shadow-sm border-2 border-[#5EA38C]/35 dark:border-[#84D1B5]/25">
+          <div className="flex items-center justify-between">
+            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5]">
+              Max Allowed / Day (To Stay On Budget)
+            </span>
+            <Sparkles className="w-4 h-4 text-[#5EA38C]" />
+          </div>
+          <p className="font-num text-3xl sm:text-4xl font-bold tabular-nums text-[#141923] dark:text-white mt-2">
+            {formatINR(stats.maxAllowedPerDay, hideAmounts, decimals, sym)}
+          </p>
+          <p className="text-xs font-medium text-[#256750]/90 dark:text-[#84D1B5]/90 mt-1.5">
+            Target baseline:{' '}
+            <strong className="font-num">
+              {formatINR(stats.targetDaily, hideAmounts, decimals, sym)}/day
+            </strong>{' '}
+            • {stats.daysRemaining} day{stats.daysRemaining === 1 ? '' : 's'} left
+          </p>
+        </div>
+
+        <div className="rounded-3xl bg-gradient-to-br from-[#E8F2FF] via-[#F2F6FF] to-[#EFEAFF] dark:from-[#1A263A] dark:via-[#1D243A] dark:to-[#241E38] p-5 sm:p-6 shadow-sm border-2 border-[#6E9FE0]/35 dark:border-[#8FC0FF]/25">
+          <div className="flex items-center justify-between">
+            <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF]">
+              Actual Daily Average
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded-full font-label text-[10px] font-bold ${
+                stats.dailyAverage <= stats.targetDaily + 0.01
+                  ? 'bg-[#E6F4EE] text-[#256750] dark:bg-[#1E332B] dark:text-[#84D1B5]'
+                  : 'bg-[#FFEAF1] text-[#A8385E] dark:bg-[#3B222C] dark:text-[#FF9EBF]'
+              }`}
+            >
+              {stats.dailyAverage <= stats.targetDaily + 0.01 ? 'On Target' : 'Above Pace'}
+            </span>
+          </div>
+          <p className="font-num text-3xl sm:text-4xl font-bold tabular-nums text-[#141923] dark:text-white mt-2">
+            {formatINR(stats.dailyAverage, hideAmounts, decimals, sym)}
+          </p>
+          <p className="text-xs font-medium text-[#25589E]/90 dark:text-[#8FC0FF]/90 mt-1.5">
+            Over {stats.daysElapsed} elapsed day{stats.daysElapsed === 1 ? '' : 's'} in {label}
+          </p>
+        </div>
+      </div>
+
+      {/* Mutual Budget Card + Ring */}
       <div className="rounded-3xl pastel-hero-light p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
           <div>
-            <p className="type-eyebrow text-[#2E64AD] dark:text-[#8FC0FF]">Budget & Daily Allowance</p>
-            <h2 className="type-hero text-2xl sm:text-3xl font-bold text-[#141923] dark:text-white mt-0.5">{label}</h2>
+            <p className="type-eyebrow text-[#2E64AD] dark:text-[#8FC0FF]">
+              Mutual Monthly & Daily Budget
+            </p>
+            <h2 className="type-hero text-2xl sm:text-3xl font-bold text-[#141923] dark:text-white mt-0.5">
+              {label}
+            </h2>
           </div>
           <MonthYearPicker value={selectedYM} onChange={onChangeYM} expenses={expenses} />
         </div>
@@ -174,14 +289,14 @@ export function BudgetSection({
                 fill="none"
                 strokeDasharray={ringCirc}
                 strokeDashoffset={ringOffset}
-                className="transition-all duration-500"
+                className="transition-all duration-700 ease-out"
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="font-display text-lg font-bold tabular-nums text-[#171C26] dark:text-white">
+              <span className="font-num text-lg font-bold tabular-nums text-[#141923] dark:text-white">
                 {Math.round(stats.progressPct)}%
               </span>
-              <span className="text-[10px] text-[#647084] dark:text-[#9AA5B8]">used</span>
+              <span className="text-[10px] text-[#586377] dark:text-[#A6B1C4]">used</span>
             </div>
           </div>
 
@@ -194,68 +309,116 @@ export function BudgetSection({
                     stats.amountLeft < 0 ? 'text-rose-500' : 'text-[#141923] dark:text-white'
                   }`}
                 >
-                  {formatINR(stats.amountLeft, hideAmounts, decimals)}
+                  {formatINR(stats.amountLeft, hideAmounts, decimals, sym)}
                 </p>
               </div>
 
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[#FFF5DF] dark:bg-[#382F1B] text-[#A66E12] dark:text-[#F5CC7A] text-xs font-semibold">
                 <Flame className="w-3.5 h-3.5" />
-                <span>{stats.streakDays}d streak</span>
+                <span className="font-num">{stats.streakDays}d streak</span>
               </div>
             </div>
 
             {editingBudget ? (
-              <form onSubmit={handleSaveBudget} className="flex items-center gap-2">
-                <input
-                  type="number"
-                  value={budgetDraft}
-                  onChange={(e) => setBudgetDraft(e.target.value)}
-                  className="w-32 px-3 py-1.5 rounded-xl bg-white dark:bg-[#1F2636] text-sm font-semibold outline-none border border-black/10 dark:border-white/10"
-                />
-                <button
-                  type="submit"
-                  className="px-3 py-1.5 rounded-xl bg-[#5EA38C] text-white text-xs font-semibold"
-                >
-                  Save
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditingBudget(false)}
-                  className="px-2.5 py-1.5 text-xs text-[#647084]"
-                >
-                  Cancel
-                </button>
+              <form
+                onSubmit={handleSaveMutualBudget}
+                className="p-3.5 rounded-2xl bg-white/95 dark:bg-[#1F2636] border border-black/10 dark:border-white/10 space-y-3 animate-sheet-up"
+              >
+                <p className="text-[11px] font-semibold text-[#586377] dark:text-[#A6B1C4]">
+                  Mutually linked for {stats.daysInMonth} days — edit either field:
+                </p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-[#586377] mb-1">
+                      Target Daily ({sym}/day)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={dailyDraft}
+                      onChange={(e) => handleDailyDraftChange(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-[#F5F7FC] dark:bg-[#161B26] font-num text-sm font-bold outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-[#586377] mb-1">
+                      Monthly Budget ({sym})
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={monthlyDraft}
+                      onChange={(e) => handleMonthlyDraftChange(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-[#F5F7FC] dark:bg-[#161B26] font-num text-sm font-bold outline-none"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs text-[#586377] dark:text-[#A6B1C4] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={applyDefaultDaily}
+                    onChange={(e) => setApplyDefaultDaily(e.target.checked)}
+                    className="accent-[#5EA38C]"
+                  />
+                  <span>
+                    Also set <strong className="font-num">{sym}{dailyDraft || 0}/day</strong> as default for future months
+                  </span>
+                </label>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl accent-btn text-xs font-semibold"
+                  >
+                    Save for {label}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingBudget(false)}
+                    className="px-3 py-2 text-xs text-[#586377]"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </form>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-[#647084] dark:text-[#9AA5B8]">
-                  Budget ({stats.daysInMonth} days):{' '}
-                  <strong className="text-[#171C26] dark:text-white">
-                    {formatINR(stats.budgetAmount, hideAmounts, decimals)}
-                  </strong>
+                <span className="text-[#586377] dark:text-[#A6B1C4]">
+                  Monthly Budget ({stats.daysInMonth}d):{' '}
+                  <strong className="font-num text-[#141923] dark:text-white">
+                    {formatINR(stats.budgetAmount, hideAmounts, decimals, sym)}
+                  </strong>{' '}
+                  <span className="font-num opacity-80">
+                    ({formatINR(stats.targetDaily, hideAmounts, decimals, sym)}/day)
+                  </span>
                 </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setBudgetDraft(String(budgetConfig.budgetAmount));
-                    setEditingBudget(true);
-                  }}
-                  className="text-[#5EA38C] font-semibold hover:underline"
+                  onClick={openMutualEditor}
+                  className="font-semibold hover:underline"
+                  style={{ color: 'var(--accent-primary)' }}
                 >
-                  Edit Budget
+                  Edit Budget / Daily Target
                 </button>
               </div>
             )}
 
             <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-white/80 dark:bg-[#1F2636] cursor-pointer">
-              <span className="text-xs text-[#647084] dark:text-[#9AA5B8]">
-                Include Extra Expenses ({formatINR(stats.extraSpent, hideAmounts, decimals)}) in budget
+              <span className="text-xs text-[#586377] dark:text-[#A6B1C4]">
+                Include Extra Expenses ({formatINR(stats.extraSpent, hideAmounts, decimals, sym)}) in budget
               </span>
               <input
                 type="checkbox"
                 checked={budgetConfig.includeExtra}
                 onChange={(e) =>
-                  onSaveBudget({ ...budgetConfig, yearMonth: selectedYM, includeExtra: e.target.checked })
+                  onSaveBudget({
+                    ...budgetConfig,
+                    yearMonth: selectedYM,
+                    includeExtra: e.target.checked,
+                  })
                 }
                 className="accent-[#5EA38C] w-4 h-4"
               />
@@ -274,16 +437,81 @@ export function BudgetSection({
             <ShieldAlert className="w-4 h-4 shrink-0" />
             <span>
               {stats.amountLeft < 0
-                ? `Over monthly budget by ${formatINR(Math.abs(stats.amountLeft), hideAmounts, decimals)}.`
+                ? `Over monthly budget by ${formatINR(Math.abs(stats.amountLeft), hideAmounts, decimals, sym)}.`
                 : `Heads up — you've used ${Math.round(stats.progressPct)}% of this month's budget.`}
             </span>
           </div>
         )}
       </div>
 
-      {/* Export Bar right in Section 2 */}
-      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 shadow-xs border border-black/5 dark:border-white/5">
-        <p className="text-xs font-semibold text-[#647084] dark:text-[#9AA5B8] mb-2.5">
+      {/* Secondary Bento Row: Spent This Month & Today's Spend */}
+      <div className="grid grid-cols-2 gap-4">
+        <div className="rounded-3xl bg-[#EFEAFF]/80 dark:bg-[#241E38] p-5 shadow-xs border border-[#D4C8FA]/60 dark:border-white/5">
+          <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF]">
+            Spent This Month
+          </span>
+          <p className="font-num text-xl sm:text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
+            {formatINR(stats.trackedSpent, hideAmounts, decimals, sym)}
+          </p>
+          <p className="text-[11px] text-[#563DA8]/85 dark:text-[#C5B6FF]/85 mt-1">
+            Extra separate: {formatINR(stats.extraSpent, hideAmounts, decimals, sym)}
+          </p>
+        </div>
+
+        <div className="rounded-3xl bg-[#FFEFE6]/85 dark:bg-[#2F211B] p-5 shadow-xs border border-[#F7CBB2]/60 dark:border-white/5">
+          <span className="type-eyebrow text-[#A84D24] dark:text-[#FFB08A]">
+            Today’s Spend
+          </span>
+          <p className="font-num text-xl sm:text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
+            {formatINR(stats.todaySpent, hideAmounts, decimals, sym)}
+          </p>
+          <p className="text-[11px] text-[#A84D24]/90 dark:text-[#FFB08A]/90 font-medium mt-1">
+            {stats.todaySpent <= stats.maxAllowedPerDay
+              ? 'Within safe limit'
+              : 'Above today’s allowance'}
+          </p>
+        </div>
+      </div>
+
+      {/* Per-Category Monthly Caps (when configured in Settings) */}
+      {categoryCapStats.length > 0 && (
+        <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-3">
+          <h3 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
+            Category Monthly Caps
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {categoryCapStats.map(({ cat, spent, cap, pct, over }) => {
+              const style = PASTEL_STYLES[cat.color] ?? PASTEL_STYLES.slate;
+              return (
+                <div key={cat.id} className="p-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-semibold">
+                    <span>
+                      {cat.icon} {cat.name}
+                    </span>
+                    <span className={`font-num ${over ? 'text-rose-500' : ''}`}>
+                      {formatINR(spent, hideAmounts, decimals, sym)} /{' '}
+                      {formatINR(cap, hideAmounts, decimals, sym)}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-black/5 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{
+                        width: `${pct}%`,
+                        backgroundColor: over ? '#E27D9E' : style.hex,
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Export Bar */}
+      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
+        <p className="type-eyebrow text-[#586377] dark:text-[#A6B1C4] mb-3">
           Export {label} Budget Statement
         </p>
         <ExportBar
@@ -294,71 +522,18 @@ export function BudgetSection({
         />
       </div>
 
-      {/* 4 Colorful Bento Metric Cards */}
-      <div className="grid grid-cols-2 gap-4">
-        <div className="rounded-3xl bg-[#E6F4EE]/80 dark:bg-[#182B25] p-5 shadow-xs border border-[#BCE2D2]/60 dark:border-white/5">
-          <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5]">
-            Max Allowed / Day
-          </span>
-          <p className="font-num text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
-            {formatINR(stats.maxAllowedPerDay, hideAmounts, decimals)}
-          </p>
-          <p className="text-[11px] text-[#256750]/85 dark:text-[#84D1B5]/85 mt-1">
-            Across {stats.daysRemaining} remaining day{stats.daysRemaining === 1 ? '' : 's'}
-          </p>
-        </div>
-
-        <div className="rounded-3xl bg-[#E8F2FF]/85 dark:bg-[#1A263A] p-5 shadow-xs border border-[#C3DCFC]/60 dark:border-white/5">
-          <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF]">
-            Daily Average
-          </span>
-          <p className="font-num text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
-            {formatINR(stats.dailyAverage, hideAmounts, decimals)}
-          </p>
-          <p className="text-[11px] text-[#25589E]/85 dark:text-[#8FC0FF]/85 mt-1">
-            Over {stats.daysElapsed} elapsed day{stats.daysElapsed === 1 ? '' : 's'}
-          </p>
-        </div>
-
-        <div className="rounded-3xl bg-[#EFEAFF]/80 dark:bg-[#241E38] p-5 shadow-xs border border-[#D4C8FA]/60 dark:border-white/5">
-          <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF]">
-            Spent This Month
-          </span>
-          <p className="font-num text-xl sm:text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
-            {formatINR(stats.trackedSpent, hideAmounts, decimals)}
-          </p>
-          <p className="text-[11px] text-[#563DA8]/85 dark:text-[#C5B6FF]/85 mt-1">
-            Ideal pace: {formatINR(stats.initialDailyTarget, hideAmounts, decimals)}/day
-          </p>
-        </div>
-
-        <div className="rounded-3xl bg-[#FFEFE6]/85 dark:bg-[#2F211B] p-5 shadow-xs border border-[#F7CBB2]/60 dark:border-white/5">
-          <span className="type-eyebrow text-[#A84D24] dark:text-[#FFB08A]">
-            Today’s Spend
-          </span>
-          <p className="font-num text-xl sm:text-2xl font-bold tabular-nums text-[#141923] dark:text-white mt-1.5">
-            {formatINR(stats.todaySpent, hideAmounts, decimals)}
-          </p>
-          <p className="text-[11px] text-[#A84D24]/90 dark:text-[#FFB08A]/90 font-medium mt-1">
-            {stats.todaySpent <= stats.maxAllowedPerDay
-              ? 'Within safe limit'
-              : 'Above today’s allowance'}
-          </p>
-        </div>
-      </div>
-
       {/* Recurring Expenses */}
-      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
+      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF] flex items-center justify-center">
               <Repeat className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+              <h3 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
                 Recurring Bills & Subscriptions
               </h3>
-              <p className="text-[11px] text-[#647084] dark:text-[#9AA5B8]">
+              <p className="text-[11px] text-[#586377] dark:text-[#A6B1C4]">
                 Auto-logs monthly (clamps day 31 safely on shorter months)
               </p>
             </div>
@@ -376,7 +551,7 @@ export function BudgetSection({
                       : 'All active items already logged for this month.'
                   );
                 }}
-                className="px-3 py-1.5 rounded-xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium text-[#647084] dark:text-[#9AA5B8]"
+                className="px-3 py-1.5 rounded-xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium text-[#586377] dark:text-[#A6B1C4]"
               >
                 Check Now
               </button>
@@ -384,7 +559,7 @@ export function BudgetSection({
             <button
               type="button"
               onClick={() => (recOpen ? setRecOpen(false) : openAddRecurring())}
-              className="px-3 py-1.5 rounded-xl bg-[#5EA38C] text-white text-xs font-semibold flex items-center gap-1"
+              className="px-3 py-1.5 rounded-xl accent-btn text-xs font-semibold flex items-center gap-1"
             >
               <Plus className="w-3.5 h-3.5" /> {recOpen ? 'Close' : 'Add'}
             </button>
@@ -398,7 +573,7 @@ export function BudgetSection({
         )}
 
         {recOpen && (
-          <form onSubmit={handleSaveRec} className="p-3.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] space-y-2.5 mb-3">
+          <form onSubmit={handleSaveRec} className="p-3.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] space-y-2.5 mb-3 animate-sheet-up">
             <div className="grid grid-cols-2 gap-2.5">
               <input
                 type="text"
@@ -414,8 +589,8 @@ export function BudgetSection({
                 min="1"
                 value={recAmount}
                 onChange={(e) => setRecAmount(e.target.value)}
-                placeholder="Amount ₹"
-                className="px-3 py-2 rounded-xl bg-white dark:bg-[#161B26] text-xs outline-none"
+                placeholder={`Amount ${sym}`}
+                className="px-3 py-2 rounded-xl bg-white dark:bg-[#161B26] font-num text-xs outline-none"
               />
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -448,12 +623,12 @@ export function BudgetSection({
                 value={recDay}
                 onChange={(e) => setRecDay(e.target.value)}
                 placeholder="Day (1-31)"
-                className="px-2.5 py-2 rounded-xl bg-white dark:bg-[#161B26] text-xs outline-none"
+                className="px-2.5 py-2 rounded-xl bg-white dark:bg-[#161B26] font-num text-xs outline-none"
               />
             </div>
             <button
               type="submit"
-              className="w-full py-2 rounded-xl bg-[#5EA38C] text-white text-xs font-semibold"
+              className="w-full py-2 rounded-xl accent-btn text-xs font-semibold"
             >
               {editingRecId ? 'Update Recurring Rule' : 'Save Recurring Rule'}
             </button>
@@ -461,7 +636,7 @@ export function BudgetSection({
         )}
 
         {recurring.length === 0 ? (
-          <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
+          <p className="text-xs text-[#586377] dark:text-[#A6B1C4]">
             No recurring expenses yet. Add monthly items like Wi-Fi, mobile recharge, or rent.
           </p>
         ) : (
@@ -469,14 +644,14 @@ export function BudgetSection({
             {recurring.map((r) => (
               <div key={r.id} className="py-2.5 flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm font-semibold text-[#171C26] dark:text-white">{r.title}</p>
-                  <p className="text-[11px] text-[#647084] dark:text-[#9AA5B8]">
-                    Day {r.dayOfMonth} • {r.categoryName} • {r.paymentMethod}
+                  <p className="text-sm font-semibold text-[#141923] dark:text-white">{r.title}</p>
+                  <p className="text-[11px] text-[#586377] dark:text-[#A6B1C4]">
+                    Day <span className="font-num">{r.dayOfMonth}</span> • {r.categoryName} • {r.paymentMethod}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-bold tabular-nums text-[#171C26] dark:text-white mr-1">
-                    {formatINR(r.amount, hideAmounts, decimals)}
+                  <span className="font-num text-sm font-bold tabular-nums text-[#141923] dark:text-white mr-1">
+                    {formatINR(r.amount, hideAmounts, decimals, sym)}
                   </span>
                   <button
                     type="button"
@@ -484,7 +659,7 @@ export function BudgetSection({
                     className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                       r.isActive
                         ? 'bg-[#E6F4EE] text-[#2D755C] dark:bg-[#1E332B] dark:text-[#84D1B5]'
-                        : 'bg-[#EEF1F6] text-[#647084]'
+                        : 'bg-[#EEF1F6] text-[#586377]'
                     }`}
                   >
                     {r.isActive ? 'Active' : 'Paused'}
@@ -492,7 +667,7 @@ export function BudgetSection({
                   <button
                     type="button"
                     onClick={() => openEditRecurring(r)}
-                    className="p-1.5 rounded-xl text-[#647084] hover:bg-black/5 dark:hover:bg-white/10"
+                    className="p-1.5 rounded-xl text-[#586377] hover:bg-black/5 dark:hover:bg-white/10"
                     title="Edit"
                   >
                     <Edit3 className="w-3.5 h-3.5" />

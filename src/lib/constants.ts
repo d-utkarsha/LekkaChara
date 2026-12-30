@@ -5,35 +5,51 @@ export const APP_TAGLINE = 'Your daily lekkha, made effortless';
 
 export const ACCENT_PRESETS: Record<
   AccentPreset,
-  { label: string; primary: string; hover: string; softBg: string; softText: string }
+  {
+    label: string;
+    primary: string;
+    hover: string;
+    softBg: string;
+    darkSoftBg: string;
+    softText: string;
+    darkSoftText: string;
+  }
 > = {
   sage: {
     label: 'Mint Sage',
     primary: '#5EA38C',
     hover: '#4E8F79',
     softBg: '#E6F4EE',
+    darkSoftBg: '#1E332B',
     softText: '#2D755C',
+    darkSoftText: '#84D1B5',
   },
   sky: {
     label: 'Ocean Sky',
     primary: '#5B8FD6',
     hover: '#497BC2',
     softBg: '#E8F2FF',
+    darkSoftBg: '#1E2E45',
     softText: '#2E64AD',
+    darkSoftText: '#8FC0FF',
   },
   lavender: {
     label: 'Soft Iris',
     primary: '#8A76D1',
     hover: '#7661BE',
     softBg: '#EFEAFF',
+    darkSoftBg: '#2B2542',
     softText: '#6248B5',
+    darkSoftText: '#C5B6FF',
   },
   peach: {
     label: 'Warm Coral',
     primary: '#E07F5A',
     hover: '#CC6D49',
     softBg: '#FFEFE6',
+    darkSoftBg: '#3A2720',
     softText: '#B8572A',
+    darkSoftText: '#FFB08A',
   },
 };
 
