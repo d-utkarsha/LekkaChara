@@ -94,6 +94,7 @@ export function SplitsSection({
   onDeleteSplitExpense,
   uploadReceipt,
 }: SplitsSectionProps) {
+  const [categoryTab, setCategoryTab] = useState<GroupKind>(() => groups[0]?.groupType ?? 'person');
   const [activeGroupId, setActiveGroupId] = useState<string>(groups[0]?.id ?? '');
   const [subTab, setSubTab] = useState<SplitSubTab>('ledger');
   const [scopeFilter, setScopeFilter] = useState<SplitScopeFilter>('all');
@@ -110,9 +111,10 @@ export function SplitsSection({
   // Create / Edit Person, Trip or Group Modal
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
-  const [groupType, setGroupType] = useState<GroupKind>('trip');
+  const [groupType, setGroupType] = useState<GroupKind>('person');
   const [groupName, setGroupName] = useState('');
-  const [groupEmoji, setGroupEmoji] = useState('✈️');
+  const [groupTagline, setGroupTagline] = useState('');
+  const [groupEmoji, setGroupEmoji] = useState('🧑');
   const [groupColor, setGroupColor] = useState<PastelColorKey>('lavender');
   const [otherMembersText, setOtherMembersText] = useState('');
   const [budgetLimitInput, setBudgetLimitInput] = useState('');
@@ -135,6 +137,20 @@ export function SplitsSection({
   const decimals = settings.showDecimals ? 2 : 0;
   const hideAmounts = settings.hideAmounts;
   const curSymbol = settings.currencySymbol ?? '₹';
+
+  const categoryCounts = useMemo(
+    () => ({
+      person: groups.filter((g) => g.groupType === 'person').length,
+      trip: groups.filter((g) => g.groupType === 'trip').length,
+      group: groups.filter((g) => g.groupType === 'group').length,
+    }),
+    [groups]
+  );
+
+  const categoryGroups = useMemo(
+    () => groups.filter((g) => g.groupType === categoryTab),
+    [groups, categoryTab]
+  );
 
   // Aggregate Pay / Receive totals across 1-on-1, Trip, and Group workspaces
   const overallPortfolio = useMemo(() => {
@@ -167,8 +183,8 @@ export function SplitsSection({
   }, [groups, splitExpenses, scopeFilter]);
 
   const activeGroup = useMemo(
-    () => groups.find((g) => g.id === activeGroupId) ?? groups[0] ?? null,
-    [groups, activeGroupId]
+    () => categoryGroups.find((g) => g.id === activeGroupId) ?? categoryGroups[0] ?? null,
+    [categoryGroups, activeGroupId]
   );
 
   const groupExpenses = useMemo(
@@ -253,11 +269,12 @@ export function SplitsSection({
     };
   }, [activeGroup, groupExpenses, summary, categories]);
 
-  const openNewGroupModal = (kind: GroupKind = 'trip') => {
+  const openNewGroupModal = (kind: GroupKind = categoryTab) => {
     playModalOpenChime(settings.soundEffects);
     setEditingGroupId(null);
     setGroupType(kind);
     setGroupName('');
+    setGroupTagline('');
     setGroupEmoji(kind === 'person' ? '🧑' : kind === 'trip' ? '✈️' : '🏠');
     setGroupColor(kind === 'trip' ? 'sky' : 'lavender');
     setOtherMembersText('');
@@ -270,6 +287,7 @@ export function SplitsSection({
     setEditingGroupId(g.id);
     setGroupType(g.groupType);
     setGroupName(g.name);
+    setGroupTagline(g.tagline ?? '');
     setGroupEmoji(g.avatarEmoji);
     setGroupColor(g.color);
     const others = g.members.filter((m) => !m.isSelf).map((m) => m.name);
@@ -282,7 +300,8 @@ export function SplitsSection({
     e.preventDefault();
     if (!groupName.trim()) return;
     const isDirect = groupType === 'person';
-    const budgetLimit = budgetLimitInput ? Number(budgetLimitInput) : null;
+    const budgetLimit = !isDirect && budgetLimitInput ? Number(budgetLimitInput) : null;
+    const tagline = isDirect ? groupTagline.trim() || null : null;
 
     if (editingGroupId) {
       const existing = groups.find((g) => g.id === editingGroupId);
@@ -322,6 +341,7 @@ export function SplitsSection({
         avatarEmoji: groupEmoji,
         color: groupColor,
         members: nextMembers,
+        tagline,
         budgetLimit: budgetLimit && budgetLimit > 0 ? budgetLimit : null,
       });
       setGroupModalOpen(false);
@@ -356,8 +376,10 @@ export function SplitsSection({
       avatarEmoji: groupEmoji,
       color: groupColor,
       members,
+      tagline,
       budgetLimit: budgetLimit && budgetLimit > 0 ? budgetLimit : null,
     });
+    setCategoryTab(created.groupType);
     setActiveGroupId(created.id);
     setSubTab('ledger');
     setGroupModalOpen(false);
@@ -549,15 +571,21 @@ export function SplitsSection({
 
   return (
     <div className="space-y-4">
-      {/* Action Buttons Row (never clipped on mobile!) */}
+      {/* Action Buttons Row */}
       <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
-          onClick={() => openNewGroupModal('trip')}
+          onClick={() => openNewGroupModal(categoryTab)}
           className="py-2.5 px-3 rounded-2xl accent-btn text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs tactile-press"
         >
           <UserPlus className="w-3.5 h-3.5 shrink-0" />
-          <span>New Trip / Split</span>
+          <span>
+            {categoryTab === 'person'
+              ? 'New 1-on-1'
+              : categoryTab === 'trip'
+              ? 'New Trip'
+              : 'New Group'}
+          </span>
         </button>
 
         <button
@@ -573,10 +601,41 @@ export function SplitsSection({
         </button>
       </div>
 
-      {/* Group / Trip Switcher Pills */}
-      {groups.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {groups.map((g) => {
+      {/* 3-Category Selector: 1-on-1 | Trips | Groups */}
+      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-white dark:bg-[#161B26] border border-black/[0.06] dark:border-white/[0.08]">
+        {(
+          [
+            { id: 'person', label: '🧑 1-on-1', count: categoryCounts.person },
+            { id: 'trip', label: '✈️ Trips', count: categoryCounts.trip },
+            { id: 'group', label: '🏠 Groups', count: categoryCounts.group },
+          ] as const
+        ).map((cat) => {
+          const active = categoryTab === cat.id;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => {
+                playPopTick(settings.soundEffects);
+                setCategoryTab(cat.id);
+                setCatFilter('All');
+                setMemberFilter('All');
+              }}
+              className={`py-2 px-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 tactile-press ${
+                active ? 'accent-btn shadow-2xs' : 'text-[#586377] dark:text-[#A6B1C4]'
+              }`}
+            >
+              <span className="truncate">{cat.label}</span>
+              <span className="font-num text-[10px] opacity-80">({cat.count})</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Clean Wrapping Member / Trip / Group Chips (no horizontal cutoff!) */}
+      {categoryGroups.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {categoryGroups.map((g) => {
             const isActive = activeGroup?.id === g.id;
             const style = PASTEL_STYLES[g.color] ?? PASTEL_STYLES.lavender;
             return (
@@ -589,50 +648,59 @@ export function SplitsSection({
                   setCatFilter('All');
                   setMemberFilter('All');
                 }}
-                className={`px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-2 whitespace-nowrap tactile-press shrink-0 ${
+                className={`px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-1.5 tactile-press max-w-full ${
                   isActive
                     ? `${style.bg} ${style.darkBg} ${style.text} ${style.darkText} ring-2 ring-[var(--accent-primary)]`
                     : 'bg-white dark:bg-[#161B26] text-[#647084] dark:text-[#9AA5B8] border border-black/5 dark:border-white/5'
                 }`}
               >
-                <span className="text-base">{g.avatarEmoji}</span>
-                <span>{g.name}</span>
+                <span className="text-base shrink-0">{g.avatarEmoji}</span>
+                <span className="truncate">{g.name}</span>
               </button>
             );
           })}
         </div>
       )}
 
-      {/* Empty State */}
+      {/* Empty State for Selected Category */}
       {!activeGroup && (
-        <div className="rounded-3xl pastel-split-hero p-8 text-center border border-black/5 dark:border-white/8">
-          <div className="w-14 h-14 rounded-3xl bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF] flex items-center justify-center mx-auto mb-3">
-            <Users className="w-7 h-7" />
+        <div className="rounded-3xl pastel-split-hero p-7 text-center border border-black/5 dark:border-white/8">
+          <div className="w-12 h-12 rounded-3xl accent-soft-pill flex items-center justify-center mx-auto mb-3 text-xl">
+            {categoryTab === 'person' ? '🧑' : categoryTab === 'trip' ? '✈️' : '🏠'}
           </div>
           <h3 className="font-display text-lg font-bold text-[#171C26] dark:text-white">
-            Trips, Roommates & Shared Splits
+            {categoryTab === 'person'
+              ? 'No 1-on-1 Tabs Yet'
+              : categoryTab === 'trip'
+              ? 'No Trips Yet'
+              : 'No Groups Yet'}
           </h3>
           <p className="text-xs text-[#647084] dark:text-[#9AA5B8] max-w-md mx-auto mt-1.5 mb-5">
-            A dedicated workspace with its own Ledger, Analysis graphs, Expenses Overview, and Live Invite Links—kept completely separate from your personal expenses.
+            {categoryTab === 'person'
+              ? 'Track 1-on-1 expenses with a friend (with a custom tagline & auto 100% / 50-50 split).'
+              : categoryTab === 'trip'
+              ? 'Keep trip bills, itinerary budgets, analytics, and settlements separate from your daily tracker.'
+              : 'Manage roommates, flat expenses, or office outings with tick-based splits and settlements.'}
           </p>
           <div className="flex flex-wrap justify-center gap-2.5">
             <button
               type="button"
-              onClick={() => openNewGroupModal('trip')}
+              onClick={() => openNewGroupModal(categoryTab)}
               className="px-4 py-2.5 rounded-2xl accent-btn text-xs font-semibold flex items-center gap-1.5"
             >
-              <Plus className="w-4 h-4" /> Start a Trip / Group
+              <Plus className="w-4 h-4" />{' '}
+              {categoryTab === 'person'
+                ? 'Start 1-on-1 Tab'
+                : categoryTab === 'trip'
+                ? 'Start a Trip'
+                : 'Create Group'}
             </button>
             <button
               type="button"
-              onClick={() => openNewGroupModal('person')}
-              className="px-4 py-2.5 rounded-2xl bg-white dark:bg-[#161B26] text-[#171C26] dark:text-white text-xs font-semibold border border-black/10 dark:border-white/10"
-            >
-              Start 1-on-1 Tab
-            </button>
-            <button
-              type="button"
-              onClick={() => setJoinOpen(true)}
+              onClick={() => {
+                playModalOpenChime(settings.soundEffects);
+                setJoinOpen(true);
+              }}
               className="px-4 py-2.5 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold"
             >
               Join Friend’s Link
@@ -645,74 +713,73 @@ export function SplitsSection({
         <>
           {/* Hero Card + Sub-Tab Navigation */}
           <div className="rounded-3xl pastel-split-hero p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-4">
-            <div className="space-y-2.5">
-              <div className="flex items-start justify-between gap-2.5">
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div
-                    className={`w-11 h-11 rounded-2xl flex items-center justify-center text-2xl shrink-0 ${
-                      PASTEL_STYLES[activeGroup.color]?.bg ?? 'bg-[#EFEAFF]'
-                    } ${PASTEL_STYLES[activeGroup.color]?.darkBg ?? 'dark:bg-[#2B2542]'}`}
-                  >
-                    {activeGroup.avatarEmoji}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h2 className="type-hero text-xl sm:text-2xl font-bold text-[#141923] dark:text-white truncate leading-tight">
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-start gap-3 min-w-0 flex-1">
+                <div
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center text-2xl shrink-0 ${
+                    PASTEL_STYLES[activeGroup.color]?.bg ?? 'bg-[#EFEAFF]'
+                  } ${PASTEL_STYLES[activeGroup.color]?.darkBg ?? 'dark:bg-[#2B2542]'}`}
+                >
+                  {activeGroup.avatarEmoji}
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h2 className="type-hero text-xl sm:text-2xl font-bold text-[#141923] dark:text-white leading-tight">
                       {activeGroup.name}
                     </h2>
-                    <p className="text-xs text-[#647084] dark:text-[#9AA5B8] mt-0.5 leading-snug">
-                      Total shared:{' '}
-                      <span className="font-num font-semibold text-[#141923] dark:text-white">
-                        {formatINR(summary.totalGroupSpend, hideAmounts, decimals, curSymbol)}
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/85 dark:bg-[#1F2636] text-[#647084] capitalize shrink-0">
+                      {activeGroup.groupType === 'person'
+                        ? '1-on-1 Tab'
+                        : activeGroup.groupType === 'trip'
+                        ? 'Trip'
+                        : `${activeGroup.members.length} members`}
+                    </span>
+                    {activeGroup.shareCode && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] shrink-0">
+                        Code: {activeGroup.shareCode}
                       </span>
-                      {activeGroup.budgetLimit
-                        ? ` / ${formatINR(activeGroup.budgetLimit, hideAmounts, decimals, curSymbol)}`
-                        : ''}
-                    </p>
+                    )}
                   </div>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleCopyInviteLink}
-                    className="px-2.5 py-1.5 rounded-xl bg-white/90 dark:bg-[#1F2636] text-[11px] font-semibold text-[#2E64AD] dark:text-[#8FC0FF] flex items-center gap-1 shadow-xs"
-                    title={isSignedIn ? 'Copy live invite link' : 'Sign in to share live'}
-                  >
-                    {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-                    <span className="hidden sm:inline">{copiedInvite ? 'Link Copied' : 'Invite'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openEditGroupModal(activeGroup)}
-                    className="p-2 rounded-xl text-[#647084] hover:bg-black/5 dark:hover:bg-white/10"
-                    title="Edit trip or group"
-                  >
-                    <Edit3 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteGroup(activeGroup.id)}
-                    className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                    title="Delete trip or group"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {activeGroup.groupType === 'person' && activeGroup.tagline && (
+                    <p className="text-xs font-medium italic text-[#586377] dark:text-[#C5B6FF] leading-snug">
+                      “{activeGroup.tagline}”
+                    </p>
+                  )}
+                  <p className="text-xs text-[#647084] dark:text-[#9AA5B8] leading-snug">
+                    Total shared: {formatINR(summary.totalGroupSpend, hideAmounts, decimals, curSymbol)}
+                    {activeGroup.budgetLimit
+                      ? ` / Budget ${formatINR(activeGroup.budgetLimit, hideAmounts, decimals, curSymbol)}`
+                      : ''}
+                  </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/85 dark:bg-[#1F2636] text-[#647084] dark:text-[#A6B1C4] capitalize">
-                  {activeGroup.groupType === 'person'
-                    ? '1-on-1 Tab'
-                    : activeGroup.groupType === 'trip'
-                    ? 'Trip'
-                    : `${activeGroup.members.length} members`}
-                </span>
-                {activeGroup.shareCode && (
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF]">
-                    Code: {activeGroup.shareCode}
-                  </span>
-                )}
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCopyInviteLink}
+                  className="px-2.5 py-1.5 rounded-xl bg-white/90 dark:bg-[#1F2636] text-[11px] font-semibold text-[#2E64AD] dark:text-[#8FC0FF] flex items-center gap-1 shadow-xs"
+                  title={isSignedIn ? 'Copy live invite link' : 'Sign in to share live'}
+                >
+                  {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                  <span className="hidden sm:inline">{copiedInvite ? 'Link Copied' : 'Invite'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openEditGroupModal(activeGroup)}
+                  className="p-2 rounded-xl text-[#647084] hover:bg-black/5 dark:hover:bg-white/10"
+                  title="Edit trip or group"
+                >
+                  <Edit3 className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDeleteGroup(activeGroup.id)}
+                  className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                  title="Delete trip or group"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
             </div>
 
@@ -923,7 +990,7 @@ export function SplitsSection({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div className="rounded-3xl bg-[#EFEAFF]/80 dark:bg-[#241E38] p-3.5 flex flex-col justify-between min-w-0">
                   <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#6248B5] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
-                    Total Group Spend
+                    Total Spend
                   </span>
                   <p className="font-num text-[clamp(1rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#171C26] dark:text-white mt-2">
                     {formatINR(summary.totalGroupSpend, hideAmounts, decimals, curSymbol)}
@@ -1247,6 +1314,7 @@ export function SplitsSection({
                   type="button"
                   onClick={() => {
                     playPopTick(settings.soundEffects);
+                    setCategoryTab(g.groupType);
                     setActiveGroupId(g.id);
                     setCatFilter('All');
                     setMemberFilter('All');
@@ -1388,24 +1456,35 @@ export function SplitsSection({
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-sm outline-none"
               />
 
-              {groupType !== 'person' && (
+              {groupType === 'person' ? (
                 <input
                   type="text"
-                  value={otherMembersText}
-                  onChange={(e) => setOtherMembersText(e.target.value)}
-                  placeholder="Members (comma separated: Karthik, Divya, Rohan)"
+                  maxLength={80}
+                  value={groupTagline}
+                  onChange={(e) => setGroupTagline(e.target.value)}
+                  placeholder="Tagline about them (e.g. Chai buddy, Hostel roommate)"
                   className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs outline-none"
                 />
-              )}
+              ) : (
+                <>
+                  <input
+                    type="text"
+                    value={otherMembersText}
+                    onChange={(e) => setOtherMembersText(e.target.value)}
+                    placeholder="Members (comma separated: Karthik, Divya, Rohan)"
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs outline-none"
+                  />
 
-              <input
-                type="number"
-                min="0"
-                value={budgetLimitInput}
-                onChange={(e) => setBudgetLimitInput(e.target.value)}
-                placeholder="Optional trip/group budget ₹ (e.g. 15000)"
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs outline-none"
-              />
+                  <input
+                    type="number"
+                    min="0"
+                    value={budgetLimitInput}
+                    onChange={(e) => setBudgetLimitInput(e.target.value)}
+                    placeholder="Optional trip/group budget ₹ (e.g. 15000)"
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs outline-none"
+                  />
+                </>
+              )}
 
               <div>
                 <span className="block text-xs font-semibold text-[#647084] mb-1.5">

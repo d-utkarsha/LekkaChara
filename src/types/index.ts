@@ -78,6 +78,7 @@ export interface SplitGroup {
   avatarEmoji: string;
   color: PastelColorKey;
   members: SplitMember[];
+  tagline?: string | null;
   shareCode?: string | null;
   budgetLimit?: number | null;
   tripStartDate?: string | null;
