@@ -433,6 +433,9 @@ export function App() {
               expenses={store.expenses}
               budgetConfig={budgetConfig}
               settings={store.settings}
+              isSignedIn={Boolean(store.user)}
+              widgetToken={store.widgetToken}
+              onRegenerateToken={store.regenerateWidgetToken}
               onOpenCustomAdd={() => openNewAdd()}
               onExitWidget={() => {
                 setWidgetMode(false);

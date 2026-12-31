@@ -199,6 +199,7 @@ export function useExpenseStore() {
   }, [snapshot]);
 
   const [user, setUser] = useState<User | null>(null);
+  const [widgetToken, setWidgetToken] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const syncInFlightRef = useRef<Promise<void> | null>(null);
   const realtimeTimerRef = useRef<number | null>(null);
@@ -620,6 +621,9 @@ export function useExpenseStore() {
             : prev.settings,
         }));
         const anyErr = [profileRes.error, catRes.error, budgetRes.error, expRes.error, recRes.error, grpRes.error, splitRes.error].find(Boolean);
+        if (profileData && typeof profileData.widget_token === 'string') {
+          setWidgetToken(profileData.widget_token);
+        }
         setSyncMessage(anyErr ? 'Partial sync (local preserved)' : 'Cloud synced');
       } catch (err) {
         console.error(err);
@@ -1749,12 +1753,26 @@ export function useExpenseStore() {
     if (!supabase) return;
     await supabase.auth.signOut();
     setUser(null);
+    setWidgetToken(null);
     setSyncMessage('Local mode');
   }, []);
+
+  const regenerateWidgetToken = useCallback(async (): Promise<string | null> => {
+    if (!supabase || !user) return null;
+    const nextToken = crypto.randomUUID();
+    const { error } = await supabase
+      .from('profiles')
+      .update({ widget_token: nextToken, updated_at: new Date().toISOString() })
+      .eq('id', user.id);
+    if (error) return null;
+    setWidgetToken(nextToken);
+    return nextToken;
+  }, [user]);
 
   return {
     ...snapshot,
     user,
+    widgetToken,
     syncing,
     isOnline,
     syncMessage,
@@ -1763,6 +1781,7 @@ export function useExpenseStore() {
     triggerUndo,
     dismissUndoToast,
     refreshCloud: () => (user ? fetchCloudData(user) : Promise.resolve()),
+    regenerateWidgetToken,
     signOut,
     uploadReceipt,
     getReceiptSignedUrl,
