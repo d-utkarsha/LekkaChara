@@ -80,6 +80,10 @@ const DEFAULT_SETTINGS: AppSettings = {
   hideAmounts: false,
   autoHideOnLaunch: false,
   pinHash: null,
+  reminderEnabled: false,
+  reminderTime: '22:00',
+  reminderOnlyIfNoExpenseToday: true,
+  reminderMessage: "Did you miss logging any expense today?",
 };
 
 function loadLocalSnapshot(): LocalSnapshot {

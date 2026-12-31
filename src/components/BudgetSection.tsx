@@ -470,9 +470,11 @@ export function BudgetSection({
             {formatINR(stats.todaySpent, hideAmounts, decimals, sym)}
           </p>
           <p className="text-xs text-[#A84D24]/90 dark:text-[#FFB08A]/90 font-medium mt-1.5 truncate">
-            {stats.todaySpent <= stats.maxAllowedPerDay
-              ? 'Within safe limit'
-              : 'Above today’s allowance'}
+            {stats.amountLeft < 0
+              ? 'Over monthly budget'
+              : stats.todaySpent <= stats.todayDailyAllowance + 0.01
+              ? 'Within today’s allowance'
+              : 'Above today’s pace'}
           </p>
         </div>
       </div>

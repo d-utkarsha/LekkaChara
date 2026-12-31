@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lekkachara-pwa-v11';
+const CACHE_NAME = 'lekkachara-pwa-v12';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -45,5 +45,24 @@ self.addEventListener('fetch', (event) => {
         return res;
       })
       .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./')))
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = new URL('./?add=1', self.location.origin + self.location.pathname.replace(/sw\.js$/, '')).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.postMessage({ type: 'OPEN_QUICK_ADD' });
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })
   );
 });

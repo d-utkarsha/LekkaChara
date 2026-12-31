@@ -110,8 +110,10 @@ export function AnalyticsSection({
   }, [yearExpenses, activeYear, monthIndex0, selectedYM, budgetConfig.includeExtra]);
 
   const dailyTarget = Math.round(
-    budgetConfig.budgetAmount / Math.max(1, getDaysInMonth(activeYear, monthIndex0))
-  );
+    (budgetConfig.targetDaily ??
+      budgetConfig.budgetAmount / Math.max(1, getDaysInMonth(activeYear, monthIndex0))) *
+      100
+  ) / 100;
 
   const fullYearDailyData = useMemo(() => {
     const byDate = new Map<string, number>();

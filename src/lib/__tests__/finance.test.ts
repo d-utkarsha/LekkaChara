@@ -144,6 +144,35 @@ describe('Budget & Daily Allowance engine', () => {
     expect(future.maxAllowedPerDay).toBe(200);
   });
 
+  it('maintains ₹220/day target when synced with monthly budget and tracks today allowance', () => {
+    const budget = syncBudgetFromDaily(220, 2026, 11); // Dec 31 days -> 6820
+    expect(budget).toBe(6820);
+    expect(syncDailyFromBudget(budget, 2026, 11)).toBe(220);
+
+    const decStats = computeMonthBudgetStats(
+      [
+        {
+          id: 't1',
+          amount: 150,
+          expenseDate: '2026-12-31',
+          categoryName: 'Food',
+          isExtra: false,
+          paymentMethod: 'BHIM UPI',
+          note: 'Lunch',
+          tags: [],
+          createdAt: '2026-12-31T12:00:00Z',
+        },
+      ],
+      '2026-12',
+      { yearMonth: '2026-12', budgetAmount: 6820, targetDaily: 220, includeExtra: false },
+      new Date('2026-12-31T12:00:00')
+    );
+    expect(decStats.amountLeft).toBe(6670);
+    expect(decStats.maxAllowedPerDay).toBe(6670); // remaining room today
+    expect(decStats.todayDailyAllowance).toBe(6820); // start-of-day room today
+    expect(decStats.dailyAverage).toBeCloseTo(150 / 31, 4);
+  });
+
   it('formats INR with privacy masking support', () => {
     expect(formatINR(6820, false)).toBe('₹6,820');
     expect(formatINR(-450, false)).toBe('-₹450');
@@ -232,7 +261,7 @@ describe('1-on-1 & Group Split ledger math', () => {
     const waText = buildWhatsAppSplitSummary(oneOnOneGroup, splits);
     expect(waText).toContain('Riya');
     expect(waText).toContain('Food: ₹300');
-    expect(waText).toContain('Riya needs to give You ₹200');
+    expect(waText).toContain('*Riya* needs to give *You* ₹200');
   });
 
   it('simplifies multi-person 3-way debts minimally', () => {

@@ -96,6 +96,7 @@ export interface MonthBudgetStats {
   daysRemaining: number;
   dailyAverage: number;
   maxAllowedPerDay: number;
+  todayDailyAllowance: number;
   initialDailyTarget: number;
   todaySpent: number;
   streakDays: number;
@@ -149,6 +150,10 @@ export function computeMonthBudgetStats(
     .filter((e) => e.expenseDate === todayISO && (budgetConfig.includeExtra || !e.isExtra))
     .reduce((sum, e) => sum + e.amount, 0);
 
+  // Starting today (before today's entries), total allowance available for each remaining day
+  const todayDailyAllowance =
+    daysRemaining > 0 ? Math.max(0, amountLeft + todaySpent) / daysRemaining : 0;
+
   const byDay = new Map<number, number>();
   for (const e of monthExpenses) {
     if (!budgetConfig.includeExtra && e.isExtra) continue;
@@ -185,6 +190,7 @@ export function computeMonthBudgetStats(
     daysRemaining,
     dailyAverage,
     maxAllowedPerDay,
+    todayDailyAllowance,
     initialDailyTarget,
     todaySpent,
     streakDays,
@@ -387,27 +393,60 @@ export function computeGroupSummary(group: SplitGroup, expenses: SplitExpense[])
   };
 }
 
-export function buildWhatsAppSplitSummary(group: SplitGroup, expenses: SplitExpense[]): string {
-  const summary = computeGroupSummary(group, expenses);
+export function buildWhatsAppSplitSummary(
+  group: SplitGroup,
+  expenses: SplitExpense[],
+  currencySymbol = '₹'
+): string {
+  const groupExpenses = expenses.filter((e) => e.groupId === group.id);
+  const nonSettlement = groupExpenses.filter((e) => !e.isSettlement);
+  const summary = computeGroupSummary(group, groupExpenses);
+  const fmt = (n: number) =>
+    `${currencySymbol}${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  const kindLabel =
+    group.groupType === 'person' ? '1-on-1 Split' : group.groupType === 'trip' ? 'Trip' : 'Group';
+
   const lines: string[] = [];
-  lines.push(`${group.avatarEmoji} *${group.name} — Split Summary*`);
-  lines.push(`Total Shared Spend: ₹${summary.totalGroupSpend.toLocaleString('en-IN')}`);
+  lines.push(`${group.avatarEmoji} *${group.name} — ${kindLabel} Summary*`);
+  lines.push(`🧾 Bills: ${nonSettlement.length}  |  💰 Total Spent: ${fmt(summary.totalGroupSpend)}`);
+  if (group.budgetLimit && group.budgetLimit > 0) {
+    lines.push(`🎯 Budget Limit: ${fmt(group.budgetLimit)}`);
+  }
+
+  lines.push('');
+  lines.push('*Member Standing:*');
+  for (const m of group.members) {
+    const paid = nonSettlement
+      .filter((e) => e.paidByMemberId === m.id)
+      .reduce((s, e) => s + e.amount, 0);
+    const share = nonSettlement.reduce((s, e) => s + (e.splits[m.id] || 0), 0);
+    const net = Math.round((summary.memberBalances[m.id] ?? 0) * 100) / 100;
+    const status =
+      net > 0.01
+        ? `will get ${fmt(net)}`
+        : net < -0.01
+        ? `needs to give ${fmt(Math.abs(net))}`
+        : 'Settled';
+    lines.push(`• *${m.name}*: Paid ${fmt(paid)} | Share ${fmt(share)} → ${status}`);
+  }
 
   if (summary.categoryTotals.length > 0) {
+    const total = summary.totalGroupSpend || 1;
     lines.push('');
     lines.push('*By Category:*');
     for (const c of summary.categoryTotals) {
-      lines.push(`• ${c.category}: ₹${c.total.toLocaleString('en-IN')}`);
+      const pct = Math.round((c.total / total) * 100);
+      lines.push(`• ${c.category}: ${fmt(c.total)} (${pct}%)`);
     }
   }
 
   lines.push('');
   if (summary.settlements.length === 0) {
-    lines.push('✅ All settled! Pending amount is ₹0.');
+    lines.push(`✅ All settled! Pending amount is ${currencySymbol}0.`);
   } else {
-    lines.push('*Pending Settlements:*');
+    lines.push('*Pending Settlements (To Clear):*');
     for (const s of summary.settlements) {
-      lines.push(`→ ${s.fromName} needs to give ${s.toName} ₹${s.amount.toLocaleString('en-IN')}`);
+      lines.push(`→ *${s.fromName}* needs to give *${s.toName}* ${fmt(s.amount)}`);
     }
   }
   return lines.join('\n');

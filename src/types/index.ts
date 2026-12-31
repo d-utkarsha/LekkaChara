@@ -148,6 +148,10 @@ export interface AppSettings {
   hideAmounts: boolean;
   autoHideOnLaunch: boolean;
   pinHash: string | null;
+  reminderEnabled: boolean;
+  reminderTime: string; // HH:MM (24h), default "22:00"
+  reminderOnlyIfNoExpenseToday: boolean;
+  reminderMessage: string;
 }
 
 export interface ParsedSmsResult {

@@ -1,9 +1,11 @@
 import { jsPDF } from 'jspdf';
 import type { CurrencySymbol, Expense, MonthlyBudget, SplitExpense, SplitGroup } from '../types';
+import { MONTH_NAMES } from './constants';
 import {
   computeGroupSummary,
   computeMonthBudgetStats,
   computeWeeklyBreakdown,
+  getDaysInMonth,
   parseYearMonth,
 } from './finance';
 
@@ -81,7 +83,55 @@ export function exportMonthlyStatementPdf(
   );
   y += 74;
 
-  // 2-Column KPI Card Grid
+  // MAIN HIGHLIGHTED CARDS: Daily Spend | Extra Spend | Grand Total
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(23, 28, 38);
+  doc.text('Main Expense Summary (Daily, Extra & Grand Total)', left, y);
+  y += 12;
+
+  const mainCards: {
+    label: string;
+    value: string;
+    fill: [number, number, number];
+    ink: [number, number, number];
+  }[] = [
+    {
+      label: 'DAILY SPEND',
+      value: formatMoneyPdf(stats.regularSpent, currencySymbol),
+      fill: [230, 244, 238],
+      ink: [37, 103, 80],
+    },
+    {
+      label: 'EXTRA SPEND',
+      value: formatMoneyPdf(stats.extraSpent, currencySymbol),
+      fill: [239, 234, 255],
+      ink: [86, 61, 168],
+    },
+    {
+      label: 'GRAND TOTAL',
+      value: formatMoneyPdf(stats.grandSpent, currencySymbol),
+      fill: [232, 242, 255],
+      ink: [37, 88, 158],
+    },
+  ];
+
+  const mainW = (width - 16) / 3;
+  for (let i = 0; i < mainCards.length; i++) {
+    const mc = mainCards[i];
+    const mx = left + i * (mainW + 8);
+    doc.setFillColor(mc.fill[0], mc.fill[1], mc.fill[2]);
+    doc.roundedRect(mx, y, mainW, 48, 8, 8, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(mc.ink[0], mc.ink[1], mc.ink[2]);
+    doc.text(mc.label, mx + 10, y + 16);
+    doc.setFontSize(13);
+    doc.text(mc.value, mx + 10, y + 36);
+  }
+  y += 62;
+
+  // 2-Column Budget & Pace KPI Card Grid
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.setTextColor(23, 28, 38);
@@ -100,12 +150,6 @@ export function exportMonthlyStatementPdf(
       label: 'BUDGET REMAINING',
       value: formatMoneyPdf(stats.amountLeft, currencySymbol),
       accent: stats.amountLeft < 0 ? [204, 68, 92] : [45, 117, 92],
-    },
-    { label: 'REGULAR DAILY SPEND', value: formatMoneyPdf(stats.regularSpent, currencySymbol), accent: [23, 28, 38] },
-    {
-      label: 'EXTRA SPEND & GRAND TOTAL',
-      value: `${formatMoneyPdf(stats.extraSpent, currencySymbol)}  |  ${formatMoneyPdf(stats.grandSpent, currencySymbol)}`,
-      accent: [98, 72, 181],
     },
   ];
 
@@ -269,6 +313,176 @@ export function exportMonthlyStatementPdf(
 
   addPageFooters(doc, `Statement ${yearMonth}`);
   doc.save(`LekkaChara_Statement_${yearMonth}.pdf`);
+}
+
+export function exportYearlyStatementPdf(
+  expenses: Expense[],
+  year: number,
+  ownerName = 'Personal',
+  currencySymbol: CurrencySymbol = '₹'
+) {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const yearExpenses = expenses
+    .filter((e) => e.expenseDate.startsWith(String(year)))
+    .sort((a, b) => a.expenseDate.localeCompare(b.expenseDate));
+
+  const dailyTotal = yearExpenses.filter((e) => !e.isExtra).reduce((s, e) => s + e.amount, 0);
+  const extraTotal = yearExpenses.filter((e) => e.isExtra).reduce((s, e) => s + e.amount, 0);
+  const grandTotal = dailyTotal + extraTotal;
+
+  let y = 44;
+  const left = 44;
+  const right = 550;
+  const width = right - left;
+
+  const ensureSpace = (needed: number) => {
+    if (y + needed > 780) {
+      doc.addPage();
+      y = 48;
+    }
+  };
+
+  doc.setFillColor(230, 244, 238);
+  doc.roundedRect(left, y - 12, width, 66, 10, 10, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(18);
+  doc.setTextColor(23, 28, 38);
+  doc.text(`LekkaChara — Full Year Statement (${year})`, left + 16, y + 12);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(80, 95, 112);
+  doc.text(
+    `Full Year ${year} (${yearExpenses.length} entries)  |  Account: ${ownerName}  |  Generated: ${new Date().toLocaleDateString('en-IN')}`,
+    left + 16,
+    y + 32
+  );
+  y += 74;
+
+  // MAIN HIGHLIGHTED CARDS: Daily Spend | Extra Spend | Grand Total
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(23, 28, 38);
+  doc.text('Main Expense Summary (Daily, Extra & Grand Total)', left, y);
+  y += 12;
+
+  const mainCards: {
+    label: string;
+    value: string;
+    fill: [number, number, number];
+    ink: [number, number, number];
+  }[] = [
+    {
+      label: 'DAILY SPEND',
+      value: formatMoneyPdf(dailyTotal, currencySymbol),
+      fill: [230, 244, 238],
+      ink: [37, 103, 80],
+    },
+    {
+      label: 'EXTRA SPEND',
+      value: formatMoneyPdf(extraTotal, currencySymbol),
+      fill: [239, 234, 255],
+      ink: [86, 61, 168],
+    },
+    {
+      label: 'GRAND TOTAL',
+      value: formatMoneyPdf(grandTotal, currencySymbol),
+      fill: [232, 242, 255],
+      ink: [37, 88, 158],
+    },
+  ];
+
+  const mainW = (width - 16) / 3;
+  for (let i = 0; i < mainCards.length; i++) {
+    const mc = mainCards[i];
+    const mx = left + i * (mainW + 8);
+    doc.setFillColor(mc.fill[0], mc.fill[1], mc.fill[2]);
+    doc.roundedRect(mx, y, mainW, 48, 8, 8, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(mc.ink[0], mc.ink[1], mc.ink[2]);
+    doc.text(mc.label, mx + 10, y + 16);
+    doc.setFontSize(13);
+    doc.text(mc.value, mx + 10, y + 36);
+  }
+  y += 64;
+
+  // Month-by-Month Breakdown Table
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(23, 28, 38);
+  doc.text(`Month-by-Month Totals (${year})`, left, y);
+  y += 14;
+
+  doc.setFillColor(233, 240, 248);
+  doc.rect(left, y - 11, width, 18, 'F');
+  doc.setFontSize(8.5);
+  doc.setTextColor(40, 48, 60);
+  doc.text('Month', left + 8, y);
+  doc.text('Days', left + 120, y, { align: 'right' });
+  doc.text('Daily Spend', left + 235, y, { align: 'right' });
+  doc.text('Extra Spend', left + 365, y, { align: 'right' });
+  doc.text('Grand Total', right - 8, y, { align: 'right' });
+  y += 16;
+
+  doc.setFont('helvetica', 'normal');
+  for (let m = 0; m < 12; m++) {
+    ensureSpace(16);
+    if (m % 2 === 1) {
+      doc.setFillColor(249, 250, 253);
+      doc.rect(left, y - 11, width, 15, 'F');
+    }
+    const ym = `${year}-${String(m + 1).padStart(2, '0')}`;
+    const mExps = yearExpenses.filter((e) => e.expenseDate.startsWith(ym));
+    const reg = mExps.filter((e) => !e.isExtra).reduce((s, e) => s + e.amount, 0);
+    const ext = mExps.filter((e) => e.isExtra).reduce((s, e) => s + e.amount, 0);
+    const days = getDaysInMonth(year, m);
+
+    doc.text(MONTH_NAMES[m], left + 8, y);
+    doc.text(String(days), left + 120, y, { align: 'right' });
+    doc.text(formatMoneyPdf(reg, currencySymbol), left + 235, y, { align: 'right' });
+    doc.text(formatMoneyPdf(ext, currencySymbol), left + 365, y, { align: 'right' });
+    doc.setFont('helvetica', 'bold');
+    doc.text(formatMoneyPdf(reg + ext, currencySymbol), right - 8, y, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    y += 15;
+  }
+
+  y += 10;
+  // Category Breakdown
+  const catMap = new Map<string, number>();
+  for (const e of yearExpenses) {
+    catMap.set(e.categoryName, (catMap.get(e.categoryName) || 0) + e.amount);
+  }
+  const cats = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1]);
+  const totalCatSpend = cats.reduce((s, c) => s + c[1], 0) || 1;
+  if (cats.length > 0) {
+    ensureSpace(44 + cats.length * 20);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(23, 28, 38);
+    doc.text('Category Breakdown', left, y);
+    y += 16;
+
+    for (const [cat, amt] of cats) {
+      ensureSpace(22);
+      const pct = (amt / totalCatSpend) * 100;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(40, 48, 60);
+      doc.text(cat, left + 4, y);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(95, 108, 125);
+      doc.text(`${pct.toFixed(1)}%  |  ${formatMoneyPdf(amt, currencySymbol)}`, right - 4, y, { align: 'right' });
+      doc.setFillColor(236, 241, 248);
+      doc.roundedRect(left + 4, y + 4, width - 8, 5, 2.5, 2.5, 'F');
+      doc.setFillColor(53, 150, 118);
+      doc.roundedRect(left + 4, y + 4, Math.max(4, ((width - 8) * Math.min(100, pct)) / 100), 5, 2.5, 2.5, 'F');
+      y += 20;
+    }
+  }
+
+  addPageFooters(doc, `Annual Statement ${year}`);
+  doc.save(`LekkaChara_Statement_${year}.pdf`);
 }
 
 export function exportSplitReportPdf(

@@ -235,23 +235,54 @@ export async function importWorkbookOrCsv(
 
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function buildExcelWorkbook(expenses: Expense[], year: number): XLSX.WorkBook {
+export function buildExcelWorkbook(
+  expenses: Expense[],
+  year: number,
+  monthFilter?: number | null
+): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
   const yearExpenses = expenses.filter((e) => e.expenseDate.startsWith(String(year)));
+  const scopedExpenses =
+    monthFilter && monthFilter >= 1 && monthFilter <= 12
+      ? yearExpenses.filter(
+          (e) => e.expenseDate.startsWith(`${year}-${String(monthFilter).padStart(2, '0')}`)
+        )
+      : yearExpenses;
 
-  // Sheet 1: Summary & KPIs
+  const scopeDaily = scopedExpenses.filter((e) => !e.isExtra).reduce((s, e) => s + e.amount, 0);
+  const scopeExtra = scopedExpenses.filter((e) => e.isExtra).reduce((s, e) => s + e.amount, 0);
+  const scopeTitle =
+    monthFilter && monthFilter >= 1 && monthFilter <= 12
+      ? `${MONTH_NAMES[monthFilter - 1]} ${year}`
+      : `Full Year ${year}`;
+
+  // Sheet 1: Summary & KPIs (Highlighted Daily / Extra / Total right at the top!)
   const summaryRows: (string | number)[][] = [
-    [`LekkaChara Annual & Monthly Summary (${year})`],
+    [`LekkaChara Expense Statement — ${scopeTitle}`],
+    [],
+    ['MAIN SUMMARY', 'DAILY SPEND', 'EXTRA SPEND', 'GRAND TOTAL', 'ENTRIES'],
+    [
+      scopeTitle,
+      Math.round(scopeDaily * 100) / 100,
+      Math.round(scopeExtra * 100) / 100,
+      Math.round((scopeDaily + scopeExtra) * 100) / 100,
+      scopedExpenses.length,
+    ],
     [],
     ['Month', 'Days', 'Daily Spend', 'Extra Spend', 'Grand Total', 'Daily Avg (Full Month)', 'Entries'],
   ];
 
+  const monthsToShow =
+    monthFilter && monthFilter >= 1 && monthFilter <= 12
+      ? [monthFilter - 1]
+      : Array.from({ length: 12 }, (_, i) => i);
+
   let annualDaily = 0;
   let annualExtra = 0;
-  for (let m = 0; m < 12; m++) {
+  for (const m of monthsToShow) {
     const ym = `${year}-${String(m + 1).padStart(2, '0')}`;
     const days = getDaysInMonth(year, m);
-    const mExpenses = yearExpenses.filter((e) => e.expenseDate.startsWith(ym));
+    const mExpenses = scopedExpenses.filter((e) => e.expenseDate.startsWith(ym));
     const reg = mExpenses.filter((e) => !e.isExtra).reduce((s, e) => s + e.amount, 0);
     const ext = mExpenses.filter((e) => e.isExtra).reduce((s, e) => s + e.amount, 0);
     annualDaily += reg;
@@ -266,21 +297,24 @@ export function buildExcelWorkbook(expenses: Expense[], year: number): XLSX.Work
       mExpenses.length,
     ]);
   }
-  const totalYearDays = 365 + (getDaysInMonth(year, 1) === 29 ? 1 : 0);
+  const totalScopeDays =
+    monthFilter && monthFilter >= 1 && monthFilter <= 12
+      ? getDaysInMonth(year, monthFilter - 1)
+      : 365 + (getDaysInMonth(year, 1) === 29 ? 1 : 0);
   summaryRows.push([
-    'Annual Total',
-    totalYearDays,
+    'Total',
+    totalScopeDays,
     Math.round(annualDaily * 100) / 100,
     Math.round(annualExtra * 100) / 100,
     Math.round((annualDaily + annualExtra) * 100) / 100,
-    Math.round((annualDaily / totalYearDays) * 100) / 100,
-    yearExpenses.length,
+    Math.round((annualDaily / totalScopeDays) * 100) / 100,
+    scopedExpenses.length,
   ]);
 
   // Category Breakdown on Summary sheet
   summaryRows.push([], ['Category Breakdown', 'Total Amount', 'Share (%)', 'Entries']);
   const catTotals = new Map<string, { total: number; count: number }>();
-  for (const e of yearExpenses) {
+  for (const e of scopedExpenses) {
     const prev = catTotals.get(e.categoryName) ?? { total: 0, count: 0 };
     catTotals.set(e.categoryName, { total: prev.total + e.amount, count: prev.count + 1 });
   }
@@ -299,7 +333,7 @@ export function buildExcelWorkbook(expenses: Expense[], year: number): XLSX.Work
   const summarySheet = XLSX.utils.aoa_to_sheet(summaryRows);
   summarySheet['!cols'] = [
     { wch: 22 },
-    { wch: 12 },
+    { wch: 14 },
     { wch: 14 },
     { wch: 14 },
     { wch: 14 },
@@ -309,7 +343,7 @@ export function buildExcelWorkbook(expenses: Expense[], year: number): XLSX.Work
   XLSX.utils.book_append_sheet(wb, summarySheet, 'Summary & KPIs');
 
   // Sheet 2: Transaction Log with Month & Weekday
-  const logRows = expenses
+  const logRows = scopedExpenses
     .slice()
     .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate))
     .map((e) => {
@@ -383,12 +417,25 @@ export function buildExcelWorkbook(expenses: Expense[], year: number): XLSX.Work
   return wb;
 }
 
-export function exportToExcelWorkbook(expenses: Expense[], year: number) {
-  const wb = buildExcelWorkbook(expenses, year);
-  XLSX.writeFile(wb, `LekkaChara_Expenses_${year}.xlsx`);
+export function exportToExcelWorkbook(expenses: Expense[], year: number, monthFilter?: number | null) {
+  const wb = buildExcelWorkbook(expenses, year, monthFilter);
+  const tag =
+    monthFilter && monthFilter >= 1 && monthFilter <= 12
+      ? `${year}-${String(monthFilter).padStart(2, '0')}`
+      : String(year);
+  XLSX.writeFile(wb, `LekkaChara_Expenses_${tag}.xlsx`);
 }
 
-export function exportToCsvForSheets(expenses: Expense[]) {
+export function exportToCsvForSheets(expenses: Expense[], scopeLabel = 'Export') {
+  const dailyTotal = expenses.filter((e) => !e.isExtra).reduce((s, e) => s + e.amount, 0);
+  const extraTotal = expenses.filter((e) => e.isExtra).reduce((s, e) => s + e.amount, 0);
+  const grandTotal = dailyTotal + extraTotal;
+
+  const summaryHeader = [
+    `"LekkaChara Summary (${scopeLabel})"`,
+    `Daily Spend,${Math.round(dailyTotal * 100) / 100},Extra Spend,${Math.round(extraTotal * 100) / 100},Grand Total,${Math.round(grandTotal * 100) / 100}`,
+    '',
+  ];
   const headers = ['Date', 'Month', 'Weekday', 'Category', 'Type', 'Amount', 'Payment', 'Note', 'Tags'];
   const rows = expenses
     .slice()
@@ -408,12 +455,12 @@ export function exportToCsvForSheets(expenses: Expense[]) {
         `"${e.tags.join(', ').replace(/"/g, '""')}"`,
       ];
     });
-  const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  const csv = [...summaryHeader, headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `LekkaChara_GoogleSheets.csv`;
+  a.download = `LekkaChara_GoogleSheets_${scopeLabel.replace(/\s+/g, '_')}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }

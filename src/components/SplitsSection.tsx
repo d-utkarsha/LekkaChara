@@ -130,6 +130,7 @@ export function SplitsSection({
   const [joinSubmitting, setJoinSubmitting] = useState(false);
   const [lookupPreview, setLookupPreview] = useState<LookupGroupPreview | null>(null);
   const [selectedJoinMemberId, setSelectedJoinMemberId] = useState<string>('');
+  const [customJoinName, setCustomJoinName] = useState<string>(settings.displayName || '');
 
   // Create / Edit Person, Trip or Group Modal
   const [groupModalOpen, setGroupModalOpen] = useState(false);
@@ -357,9 +358,56 @@ export function SplitsSection({
       if (!existing) return;
       let nextMembers = existing.members;
       if (existing.isDirectPerson) {
-        nextMembers = existing.members.map((m) =>
-          m.isSelf || m.id === 'me' ? m : { ...m, name: groupName.trim(), emoji: groupEmoji }
-        );
+        const selfM = existing.members.find((m) => m.isSelf || m.id === 'me') ?? {
+          id: 'me',
+          name: 'You',
+          isSelf: true,
+          emoji: '🧑',
+        };
+        const keptFriend = finalDrafts[0]
+          ? { ...finalDrafts[0], name: groupName.trim(), isSelf: false, emoji: groupEmoji }
+          : existing.members.find((m) => !m.isSelf && m.id !== 'me') ?? {
+              id: crypto.randomUUID().slice(0, 8),
+              name: groupName.trim(),
+              isSelf: false,
+              emoji: groupEmoji,
+            };
+        const keepSet = new Set([selfM.id, keptFriend.id]);
+        const removedExtraIds: string[] = [];
+        for (const oldM of existing.members) {
+          if (!keepSet.has(oldM.id)) {
+            removedExtraIds.push(oldM.id);
+            await onRemoveMemberAccess(editingGroupId, oldM.id);
+          }
+        }
+        if (removedExtraIds.length > 0) {
+          const affectedBills = splitExpenses.filter(
+            (se) =>
+              se.groupId === editingGroupId &&
+              (removedExtraIds.includes(se.paidByMemberId) ||
+                removedExtraIds.some((rid) => (se.splits[rid] ?? 0) > 0))
+          );
+          for (const bill of affectedBills) {
+            const nextSplits: Record<string, number> = { ...bill.splits };
+            let movedAmount = 0;
+            for (const rid of removedExtraIds) {
+              movedAmount += nextSplits[rid] ?? 0;
+              delete nextSplits[rid];
+            }
+            if (movedAmount > 0) {
+              nextSplits[keptFriend.id] =
+                Math.round(((nextSplits[keptFriend.id] ?? 0) + movedAmount) * 100) / 100;
+            }
+            const nextPayer = removedExtraIds.includes(bill.paidByMemberId)
+              ? keptFriend.id
+              : bill.paidByMemberId;
+            await onUpdateSplitExpense(bill.id, {
+              paidByMemberId: nextPayer,
+              splits: nextSplits,
+            });
+          }
+        }
+        nextMembers = [selfM, keptFriend];
       } else {
         const selfM = existing.members.find((m) => m.isSelf || m.id === 'me') ?? {
           id: 'me',
@@ -558,7 +606,7 @@ export function SplitsSection({
 
   const handleShareSummary = async () => {
     if (!activeGroup) return;
-    const text = buildWhatsAppSplitSummary(activeGroup, groupExpenses);
+    const text = buildWhatsAppSplitSummary(activeGroup, groupExpenses, curSymbol);
     if (navigator.share) {
       try {
         await navigator.share({ text });
@@ -629,6 +677,7 @@ export function SplitsSection({
     setJoinMsg(null);
     setLookupPreview(null);
     setSelectedJoinMemberId('');
+    setCustomJoinName(settings.displayName && settings.displayName !== 'You' ? settings.displayName : '');
     setJoinOpen(true);
   };
 
@@ -647,13 +696,28 @@ export function SplitsSection({
       return;
     }
 
-    setJoinSubmitting(true);
-    setJoinError(null);
     const claimId =
       selectedJoinMemberId && selectedJoinMemberId !== '__NEW__'
         ? selectedJoinMemberId
         : null;
+    if (!lookupPreview.is_direct_person && !claimId && !customJoinName.trim()) {
+      setJoinError('Please enter your name before accepting the invitation.');
+      return;
+    }
+
+    setJoinSubmitting(true);
+    setJoinError(null);
+    const chosenName =
+      claimId
+        ? lookupPreview.members.find((m) => m.id === claimId)?.name || settings.displayName
+        : customJoinName.trim() || settings.displayName;
     const res = await onJoinByCode(joinCode.trim(), claimId);
+    if (!res.ok) {
+      setJoinSubmitting(false);
+      setJoinError(res.message);
+      return;
+    }
+    void chosenName;
     setJoinSubmitting(false);
 
     if (!res.ok) {
@@ -1516,7 +1580,7 @@ export function SplitsSection({
           <div className="w-full sm:max-w-md max-h-[85dvh] overflow-y-auto overflow-x-hidden rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-6 shadow-2xl animate-sheet-up">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display text-base font-bold text-[#141923] dark:text-white">
-                Join Live Shared Split
+                Accept Split Invitation
               </h3>
               <button
                 type="button"
@@ -1592,29 +1656,15 @@ export function SplitsSection({
                   <p className="text-xs text-[#2D755C] dark:text-[#84D1B5] bg-[#E6F4EE] dark:bg-[#1E332B] px-3 py-2.5 rounded-xl">
                     You have already joined this split!
                   </p>
-                ) : lookupPreview.is_direct_person ? (
-                  <div className="p-3.5 rounded-2xl bg-[#E6F4EE]/70 dark:bg-[#1E332B]/70 border border-[#5EA38C]/30 space-y-1.5">
-                    <p className="text-xs font-semibold text-[#256750] dark:text-[#84D1B5] flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 shrink-0" />
-                      Confirm your saved 1-on-1 name
-                    </p>
-                    <p className="text-xs text-[#141923] dark:text-white">
-                      {lookupPreview.creator_name} saved your name as{' '}
-                      <strong>
-                        “
-                        {lookupPreview.members.find((m) => m.id === selectedJoinMemberId)?.name ??
-                          lookupPreview.name}
-                        ”
-                      </strong>
-                      . No duplicate entry will be added.
-                    </p>
-                  </div>
                 ) : (
-                  <div className="space-y-2">
-                    <p className="text-xs font-semibold text-[#586377] dark:text-[#A6B1C4]">
-                      Select your name from {lookupPreview.creator_name}’s list:
+                  <div className="space-y-2.5">
+                    <p className="text-xs font-semibold text-[#586377] dark:text-[#A6B1C4] flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 shrink-0 text-[#5EA38C]" />
+                      {lookupPreview.is_direct_person
+                        ? `Accept 1-on-1 invitation (strictly 2 people). Select your name:`
+                        : `Accept invitation — select your name from ${lookupPreview.creator_name}’s list:`}
                     </p>
-                    <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+                    <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
                       {lookupPreview.members
                         .filter((m) => m.id !== 'me' && !m.isSelf)
                         .map((m) => {
@@ -1645,18 +1695,32 @@ export function SplitsSection({
                           );
                         })}
 
-                      <button
-                        type="button"
-                        onClick={() => setSelectedJoinMemberId('__NEW__')}
-                        className={`w-full px-3.5 py-2.5 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2 border transition ${
-                          selectedJoinMemberId === '__NEW__'
-                            ? 'btn-soft border-[var(--accent-primary)]'
-                            : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#586377] dark:text-[#A6B1C4] border-transparent'
-                        }`}
-                      >
-                        <span>+ My name isn’t listed (Join as {settings.displayName})</span>
-                        <span>{selectedJoinMemberId === '__NEW__' ? 'Selected ✓' : ''}</span>
-                      </button>
+                      {!lookupPreview.is_direct_person && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedJoinMemberId('__NEW__')}
+                            className={`w-full px-3.5 py-2.5 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2 border transition ${
+                              selectedJoinMemberId === '__NEW__'
+                                ? 'btn-soft border-[var(--accent-primary)]'
+                                : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#586377] dark:text-[#A6B1C4] border-transparent'
+                            }`}
+                          >
+                            <span>+ My name is not listed — join with my name</span>
+                            <span>{selectedJoinMemberId === '__NEW__' ? 'Selected ✓' : ''}</span>
+                          </button>
+
+                          {selectedJoinMemberId === '__NEW__' && (
+                            <input
+                              type="text"
+                              value={customJoinName}
+                              onChange={(e) => setCustomJoinName(e.target.value)}
+                              placeholder="Enter your name to join"
+                              className="w-full px-3.5 py-2 rounded-xl bg-[#F5F7FC] dark:bg-[#1F2636] border border-[var(--accent-primary)]/40 text-xs font-medium outline-none"
+                            />
+                          )}
+                        </>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1690,15 +1754,20 @@ export function SplitsSection({
                     className="flex-1 py-3 rounded-2xl accent-btn text-sm font-semibold disabled:opacity-60"
                   >
                     {joinSubmitting
-                      ? 'Joining...'
+                      ? 'Accepting...'
                       : lookupPreview.is_owner || lookupPreview.already_joined
                       ? 'Open Split'
                       : lookupPreview.is_direct_person
-                      ? `Confirm & Join as ${
+                      ? `Accept & Join as ${
                           lookupPreview.members.find((m) => m.id === selectedJoinMemberId)?.name ??
                           lookupPreview.name
                         }`
-                      : 'Confirm & Join'}
+                      : selectedJoinMemberId === '__NEW__'
+                      ? `Accept & Join as ${customJoinName.trim() || 'Member'}`
+                      : `Accept & Join as ${
+                          lookupPreview.members.find((m) => m.id === selectedJoinMemberId)?.name ??
+                          'Selected'
+                        }`}
                   </button>
                 </div>
               </div>
@@ -1768,14 +1837,41 @@ export function SplitsSection({
               />
 
               {groupType === 'person' ? (
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={groupTagline}
-                  onChange={(e) => setGroupTagline(e.target.value)}
-                  placeholder="Tagline about them (e.g. Chai buddy, Hostel roommate)"
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs outline-none"
-                />
+                <>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={groupTagline}
+                    onChange={(e) => setGroupTagline(e.target.value)}
+                    placeholder="Tagline about them (e.g. Chai buddy, Hostel roommate)"
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs outline-none"
+                  />
+
+                  {editingGroupId && memberDrafts.length > 1 && (
+                    <div className="p-3 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 space-y-2">
+                      <p className="text-xs font-semibold text-rose-600 dark:text-rose-300">
+                        1-on-1 allows only 2 people. Remove extra entry below:
+                      </p>
+                      {memberDrafts.map((m, idx) => (
+                        <div key={m.id} className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-[#141923] dark:text-white">
+                            {m.emoji ?? '🧑'} {m.name} {idx === 0 ? '(Kept friend)' : '(Extra)'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMemberDrafts((prev) => prev.filter((x) => x.id !== m.id))
+                            }
+                            className="min-w-10 min-h-10 px-2.5 py-1.5 btn-danger text-xs flex items-center gap-1"
+                            title={`Remove ${m.name}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Remove
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
               ) : (
                 <>
                   {/* Interactive Creator Member Manager */}

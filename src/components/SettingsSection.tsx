@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
+  Bell,
   Cloud,
   Database,
   Download,
@@ -34,6 +35,11 @@ import {
   syncBudgetFromDaily,
   syncDailyFromBudget,
 } from '../lib/finance';
+import {
+  getNotificationPermissionState,
+  requestReminderPermission,
+  showExpenseReminderNotification,
+} from '../lib/notifications';
 import { playPopTick } from '../lib/sound';
 import type {
   AccentPreset,
@@ -93,6 +99,10 @@ export function SettingsSection({
 
   const [confirmReset, setConfirmReset] = useState(false);
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
+    getNotificationPermissionState()
+  );
+  const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
 
   const [nowDate] = useState(() => new Date());
   const baseYear = nowDate.getFullYear();
@@ -710,6 +720,141 @@ export function SettingsSection({
             );
           })}
         </div>
+      </div>
+
+      {/* Daily Mobile Reminder (10:00 PM Configurable) */}
+      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Bell className="w-4 h-4 text-[#E5A93C]" />
+            <h2 className="font-heading text-base font-bold text-[#141923] dark:text-white">
+              Daily Expense Reminder (Mobile &amp; Desktop)
+            </h2>
+          </div>
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+              notifPerm === 'granted' && settings.reminderEnabled
+                ? 'bg-[#E6F4EE] text-[#2D755C] dark:bg-[#1E332B] dark:text-[#84D1B5]'
+                : notifPerm === 'denied'
+                ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-300'
+                : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#586377] dark:text-[#A6B1C4]'
+            }`}
+          >
+            {notifPerm === 'unsupported'
+              ? 'Unsupported Browser'
+              : notifPerm === 'denied'
+              ? 'Permission Blocked'
+              : settings.reminderEnabled && notifPerm === 'granted'
+              ? `Active at ${settings.reminderTime || '22:00'}`
+              : 'Off'}
+          </span>
+        </div>
+
+        <label className="flex items-center gap-3 px-3.5 py-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={settings.reminderEnabled}
+            onChange={async (e) => {
+              const next = e.target.checked;
+              setNotifFeedback(null);
+              if (next) {
+                const perm = await requestReminderPermission();
+                setNotifPerm(perm);
+                if (perm !== 'granted') {
+                  setNotifFeedback(
+                    perm === 'denied'
+                      ? 'Notifications are blocked in browser/phone settings. Allow notifications for this site to enable.'
+                      : 'Notification permission is not granted yet.'
+                  );
+                  return;
+                }
+              }
+              playPopTick(true);
+              void onUpdateSettings({ reminderEnabled: next });
+            }}
+            className="accent-[var(--accent-primary)] w-4 h-4 shrink-0"
+          />
+          <span className="text-xs font-medium">
+            Send daily reminder notification if I forgot to log today’s expenses
+          </span>
+        </label>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold text-[#647084] mb-1">
+              Reminder Time (Default 10:00 PM / 22:00)
+            </label>
+            <input
+              type="time"
+              value={settings.reminderTime || '22:00'}
+              onChange={(e) => void onUpdateSettings({ reminderTime: e.target.value || '22:00' })}
+              className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-semibold font-num outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#647084] mb-1">
+              Reminder Message
+            </label>
+            <input
+              type="text"
+              maxLength={100}
+              value={settings.reminderMessage || ''}
+              onChange={(e) => void onUpdateSettings({ reminderMessage: e.target.value })}
+              placeholder="Did you miss logging any expense today?"
+              className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs outline-none"
+            />
+          </div>
+        </div>
+
+        <label className="flex items-center gap-3 px-3.5 py-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={settings.reminderOnlyIfNoExpenseToday}
+            onChange={(e) =>
+              void onUpdateSettings({ reminderOnlyIfNoExpenseToday: e.target.checked })
+            }
+            className="accent-[var(--accent-primary)] w-4 h-4 shrink-0"
+          />
+          <span className="text-xs font-medium">
+            Skip reminder if I already logged at least 1 expense today
+          </span>
+        </label>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              const perm = await requestReminderPermission();
+              setNotifPerm(perm);
+              if (perm !== 'granted') {
+                setNotifFeedback('Allow notifications in browser/phone settings to test.');
+                return;
+              }
+              const ok = await showExpenseReminderNotification(
+                'LekkaChara Daily Check-In',
+                settings.reminderMessage || 'Did you miss logging any expense today?'
+              );
+              setNotifFeedback(
+                ok
+                  ? 'Test notification sent! Tap it to open Quick Add.'
+                  : 'Browser blocked the test notification.'
+              );
+            }}
+            className="py-2 px-3.5 btn-soft text-xs font-semibold flex items-center gap-1.5"
+          >
+            <Bell className="w-3.5 h-3.5" /> Send Test Notification
+          </button>
+          <span className="text-xs text-[#647084] dark:text-[#9AA5B8]">
+            Install LekkaChara as an App (Add to Home Screen) for reliable mobile delivery.
+          </span>
+        </div>
+
+        {notifFeedback && (
+          <p className="text-xs text-[#2D755C] dark:text-[#84D1B5] bg-[#E6F4EE] dark:bg-[#1E332B] px-3 py-2 rounded-xl">
+            {notifFeedback}
+          </p>
+        )}
       </div>
 
       {/* Data Backup & Reset */}

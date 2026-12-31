@@ -29,7 +29,8 @@ import { SplitsSection } from './components/SplitsSection';
 import { WidgetView } from './components/WidgetView';
 import { useExpenseStore } from './hooks/useExpenseStore';
 import { ACCENT_PRESETS, APP_NAME, APP_TAGLINE } from './lib/constants';
-import { toYearMonth } from './lib/finance';
+import { toISODate, toYearMonth } from './lib/finance';
+import { showExpenseReminderNotification } from './lib/notifications';
 import { playModalOpenChime, playPopTick } from './lib/sound';
 import type { Expense, SectionTab } from './types';
 
@@ -125,6 +126,82 @@ export function App() {
     }
     swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
   };
+
+  // Listen for notification click message from Service Worker to open Quick Add directly
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMsg = (e: MessageEvent) => {
+      if (e.data && e.data.type === 'OPEN_QUICK_ADD') {
+        setEditingExpense(null);
+        setPrefill(null);
+        setQuickAddOpen(true);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker.removeEventListener('message', onMsg);
+  }, []);
+
+  // Configurable Daily Reminder Scheduler (e.g., 10:00 PM / 22:00)
+  useEffect(() => {
+    if (!store.settings.reminderEnabled) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+
+    const REMINDER_SENT_KEY = 'lekkachara_last_reminded_date';
+
+    const checkAndNotify = () => {
+      const now = new Date();
+      const todayISO = toISODate(now);
+      if (localStorage.getItem(REMINDER_SENT_KEY) === todayISO) return;
+
+      const [hStr, mStr] = (store.settings.reminderTime || '22:00').split(':');
+      const targetHour = Math.min(23, Math.max(0, Number(hStr) || 22));
+      const targetMin = Math.min(59, Math.max(0, Number(mStr) || 0));
+
+      const targetDate = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate(),
+        targetHour,
+        targetMin,
+        0,
+        0
+      );
+
+      if (now.getTime() < targetDate.getTime()) return;
+
+      if (store.settings.reminderOnlyIfNoExpenseToday) {
+        const loggedToday = store.expenses.some((e) => e.expenseDate === todayISO);
+        if (loggedToday) {
+          localStorage.setItem(REMINDER_SENT_KEY, todayISO);
+          return;
+        }
+      }
+
+      const body =
+        store.settings.reminderMessage?.trim() ||
+        "Did you miss logging any expense today? Tap to add in 2 seconds.";
+      localStorage.setItem(REMINDER_SENT_KEY, todayISO);
+      void showExpenseReminderNotification(`${APP_NAME} Daily Check-In`, body);
+    };
+
+    checkAndNotify();
+    const interval = window.setInterval(checkAndNotify, 30000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') checkAndNotify();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [
+    store.settings.reminderEnabled,
+    store.settings.reminderTime,
+    store.settings.reminderOnlyIfNoExpenseToday,
+    store.settings.reminderMessage,
+    store.expenses,
+  ]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
