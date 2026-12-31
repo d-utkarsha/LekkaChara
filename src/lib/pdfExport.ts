@@ -5,6 +5,7 @@ import {
   computeGroupSummary,
   computeMonthBudgetStats,
   computeWeeklyBreakdown,
+  formatDateDMY,
   getDaysInMonth,
   parseYearMonth,
 } from './finance';
@@ -77,7 +78,7 @@ export function exportMonthlyStatementPdf(
   doc.setFontSize(9.5);
   doc.setTextColor(80, 95, 112);
   doc.text(
-    `${label} (${stats.daysInMonth} days)  |  Account: ${ownerName}  |  Generated: ${new Date().toLocaleDateString('en-IN')}`,
+    `${label} (${stats.daysInMonth} days)  |  Account: ${ownerName}  |  Generated: ${new Date().toLocaleDateString('en-GB')}`,
     left + 16,
     y + 32
   );
@@ -254,7 +255,7 @@ export function exportMonthlyStatementPdf(
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(40, 48, 60);
       doc.text(
-        `${e.expenseDate}  |  ${e.categoryName}${e.isExtra ? ' (Extra)' : ''}  |  ${(e.note || 'No note').slice(0, 38)}`,
+        `${formatDateDMY(e.expenseDate)}  |  ${e.categoryName}${e.isExtra ? ' (Extra)' : ''}  |  ${(e.note || 'No note').slice(0, 38)}`,
         left + 28,
         y
       );
@@ -302,7 +303,7 @@ export function exportMonthlyStatementPdf(
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.8);
     doc.setTextColor(40, 48, 60);
-    doc.text(e.expenseDate, left + 6, y);
+    doc.text(formatDateDMY(e.expenseDate), left + 6, y);
     doc.text(e.categoryName.slice(0, 14), left + 76, y);
     doc.text(e.isExtra ? 'Extra' : 'Daily', left + 150, y);
     doc.text(`${(e.note || '-').slice(0, 34)} [${e.paymentMethod}]`, left + 195, y);
@@ -352,7 +353,7 @@ export function exportYearlyStatementPdf(
   doc.setFontSize(9.5);
   doc.setTextColor(80, 95, 112);
   doc.text(
-    `Full Year ${year} (${yearExpenses.length} entries)  |  Account: ${ownerName}  |  Generated: ${new Date().toLocaleDateString('en-IN')}`,
+    `Full Year ${year} (${yearExpenses.length} entries)  |  Account: ${ownerName}  |  Generated: ${new Date().toLocaleDateString('en-GB')}`,
     left + 16,
     y + 32
   );
@@ -623,7 +624,7 @@ export function exportSplitReportPdf(
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(40, 48, 60);
     doc.text(
-      `${e.expenseDate}  ${e.categoryName.slice(0, 14)}  ${e.title.slice(0, 32)} (${payer})`,
+      `${formatDateDMY(e.expenseDate)}  ${e.categoryName.slice(0, 14)}  ${e.title.slice(0, 32)} (${payer})`,
       left + 6,
       y
     );

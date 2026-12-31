@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { Expense, ParsedSmsResult, PaymentMethod } from '../types';
 import { MONTH_NAMES } from './constants';
-import { getDaysInMonth, isValidISODate, toISODate } from './finance';
+import { formatDateDMY, getDaysInMonth, isValidISODate, toISODate } from './finance';
 
 const CATEGORY_KEYWORDS: [RegExp, string][] = [
   [/swiggy|zomato|chai|coffee|cafe|starbucks|mcd|kfc|domino|pizza|biryani|lunch|dinner|breakfast|food|restaurant|bakery|eat/i, 'Food'],
@@ -86,7 +86,13 @@ export function parseWorkbookArrayBuffer(
       if (rawDate instanceof Date && !Number.isNaN(rawDate.getTime())) {
         dateIso = toISODate(rawDate);
       } else {
-        dateIso = String(rawDate ?? '').slice(0, 10);
+        const str = String(rawDate ?? '').trim();
+        const dmy = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+        if (dmy) {
+          dateIso = `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+        } else {
+          dateIso = str.slice(0, 10);
+        }
       }
       if (!amt || amt <= 0 || !isValidISODate(dateIso)) continue;
       imported.push({
@@ -350,7 +356,7 @@ export function buildExcelWorkbook(
       const [yy, mm, dd] = e.expenseDate.split('-').map(Number);
       const dt = yy && mm && dd ? new Date(yy, mm - 1, dd) : null;
       return {
-        Date: e.expenseDate,
+        Date: formatDateDMY(e.expenseDate),
         Month: mm ? `${MONTH_NAMES[mm - 1] ?? ''} ${yy}` : '',
         Weekday: dt ? WEEKDAY_NAMES[dt.getDay()] : '',
         Category: e.categoryName,
@@ -444,7 +450,7 @@ export function exportToCsvForSheets(expenses: Expense[], scopeLabel = 'Export')
       const [yy, mm, dd] = e.expenseDate.split('-').map(Number);
       const dt = yy && mm && dd ? new Date(yy, mm - 1, dd) : null;
       return [
-        e.expenseDate,
+        formatDateDMY(e.expenseDate),
         mm ? `${MONTH_NAMES[mm - 1] ?? ''} ${yy}` : '',
         dt ? WEEKDAY_NAMES[dt.getDay()] : '',
         e.categoryName,
@@ -485,7 +491,7 @@ export function exportSplitGroupToExcel(
     .map((e) => {
       const payer = members.find((m) => m.id === e.paidByMemberId)?.name ?? e.paidByMemberId;
       const base: Record<string, string | number> = {
-        Date: e.expenseDate,
+        Date: formatDateDMY(e.expenseDate),
         Item: e.title,
         Category: e.categoryName,
         Type: e.isSettlement ? 'Settlement' : 'Expense',

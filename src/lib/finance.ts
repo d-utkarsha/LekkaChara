@@ -70,6 +70,13 @@ export function toISODate(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+export function formatDateDMY(isoDate: string): string {
+  if (!isoDate) return '';
+  const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return isoDate;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
 export function parseYearMonth(ym: string): { year: number; monthIndex0: number; label: string } {
   const [yStr, mStr] = ym.split('-');
   const year = Number(yStr) || new Date().getFullYear();

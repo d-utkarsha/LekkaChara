@@ -404,8 +404,8 @@ export function SettingsSection({
               }
               className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium outline-none"
             >
-              <option value="DD/MM/YYYY">30 Dec 2026 (Indian)</option>
-              <option value="YYYY-MM-DD">2026-12-30 (ISO)</option>
+              <option value="DD/MM/YYYY">31/12/2026 (DD/MM/YYYY)</option>
+              <option value="YYYY-MM-DD">2026-12-31 (ISO)</option>
             </select>
           </div>
         </div>

@@ -40,6 +40,7 @@ import {
   buildWhatsAppSplitSummary,
   calculateSplitShares,
   computeGroupSummary,
+  formatDateDMY,
   formatINR,
   toISODate,
 } from '../lib/finance';
@@ -277,7 +278,7 @@ export function SplitsSection({
     const dailyTrend = Array.from(dayMap.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([date, amount]) => ({
-        date: date.slice(5),
+        date: `${date.slice(8, 10)}/${date.slice(5, 7)}`,
         amount: Math.round(amount * 100) / 100,
       }));
 
@@ -1170,8 +1171,8 @@ export function SplitsSection({
                               <p className="text-sm font-semibold text-[#171C26] dark:text-white truncate">
                                 {exp.title}
                               </p>
-                              <p className="text-[11px] text-[#647084] dark:text-[#9AA5B8]">
-                                {exp.expenseDate} • {exp.categoryName} •{' '}
+                              <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
+                                {formatDateDMY(exp.expenseDate)} • {exp.categoryName} •{' '}
                                 <strong>{payer?.name ?? 'Someone'}</strong> paid
                                 {!exp.isSettlement &&
                                   ` • Your share: ${formatINR(myShare, hideAmounts, decimals, curSymbol)}`}
@@ -1428,7 +1429,9 @@ export function SplitsSection({
                       const payer = activeGroup.members.find((m) => m.id === e.paidByMemberId)?.name ?? '—';
                       return (
                         <tr key={e.id}>
-                          <td className="py-2.5 pr-3 whitespace-nowrap text-[#647084]">{e.expenseDate}</td>
+                          <td className="py-2.5 pr-3 whitespace-nowrap text-[#647084]">
+                            {formatDateDMY(e.expenseDate)}
+                          </td>
                           <td className="py-2.5 pr-3 font-semibold">{e.title}</td>
                           <td className="py-2.5 pr-3">{e.categoryName}</td>
                           <td className="py-2.5 pr-3">{payer}</td>

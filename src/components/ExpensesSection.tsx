@@ -16,6 +16,7 @@ import {
 import { PASTEL_STYLES } from '../lib/constants';
 import {
   computeMonthBudgetStats,
+  formatDateDMY,
   formatINR,
   getDaysInMonth,
   parseYearMonth,
@@ -158,13 +159,10 @@ export function ExpensesSection({
   };
 
   const formatGroupHeading = (iso: string) => {
-    if (settings.dateFormat === 'YYYY-MM-DD') return iso;
-    return new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', {
+    const weekday = new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', {
       weekday: 'short',
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
     });
+    return `${weekday}, ${formatDateDMY(iso)}`;
   };
 
   return (

@@ -6,6 +6,7 @@ import {
   computeGroupSummary,
   computeMonthBudgetStats,
   computeWeeklyBreakdown,
+  formatDateDMY,
   formatINR,
   getDaysInMonth,
   isValidISODate,
@@ -177,6 +178,7 @@ describe('Budget & Daily Allowance engine', () => {
     expect(formatINR(6820, false)).toBe('₹6,820');
     expect(formatINR(-450, false)).toBe('-₹450');
     expect(formatINR(6820, true)).toBe('₹ ••••');
+    expect(formatDateDMY('2026-12-31')).toBe('31/12/2026');
   });
 });
 

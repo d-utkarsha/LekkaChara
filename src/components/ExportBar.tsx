@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Check, Copy, Download, FileSpreadsheet, FileText } from 'lucide-react';
 import { MONTH_NAMES } from '../lib/constants';
+import { formatDateDMY } from '../lib/finance';
 import { exportMonthlyStatementPdf, exportYearlyStatementPdf } from '../lib/pdfExport';
 import { exportToCsvForSheets, exportToExcelWorkbook } from '../lib/parsers';
 import { playPopTick } from '../lib/sound';
@@ -75,7 +76,7 @@ export function ExportBar({
         .map((e) => {
           const [yy, mm] = e.expenseDate.split('-').map(Number);
           return [
-            e.expenseDate,
+            formatDateDMY(e.expenseDate),
             mm ? `${MONTH_NAMES[mm - 1] ?? ''} ${yy}` : '',
             e.categoryName,
             e.isExtra ? 'Extra' : 'Daily',
