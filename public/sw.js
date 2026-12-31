@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lekkachara-pwa-v12';
+const CACHE_NAME = 'lekkachara-pwa-v13';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -48,9 +48,33 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
+self.addEventListener('push', (event) => {
+  const base = self.location.origin + self.location.pathname.replace(/sw\.js$/, '');
+  let payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch {
+      payload = { body: event.data.text() };
+    }
+  }
+  const title = payload.title || 'LekkaChara Daily Reminder';
+  const options = {
+    body: payload.body || "Did you add today's expenses? Tap to log quickly.",
+    icon: new URL('./icon-192.png', base).href,
+    badge: new URL('./icon-192.png', base).href,
+    tag: payload.tag || 'lekkachara-daily-reminder',
+    renotify: true,
+    vibrate: [140, 60, 140],
+    data: { url: payload.url || './?add=1' },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = new URL('./?add=1', self.location.origin + self.location.pathname.replace(/sw\.js$/, '')).href;
+  const relUrl = (event.notification.data && event.notification.data.url) || './?add=1';
+  const targetUrl = new URL(relUrl, self.location.origin + self.location.pathname.replace(/sw\.js$/, '')).href;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {

@@ -31,6 +31,7 @@ import { useExpenseStore } from './hooks/useExpenseStore';
 import { ACCENT_PRESETS, APP_NAME, APP_TAGLINE } from './lib/constants';
 import { toISODate, toYearMonth } from './lib/finance';
 import { showExpenseReminderNotification } from './lib/notifications';
+import { syncPushSubscriptionToCloud } from './lib/webPush';
 import { playModalOpenChime, playPopTick } from './lib/sound';
 import type { Expense, SectionTab } from './types';
 
@@ -203,6 +204,28 @@ export function App() {
     store.expenses,
   ]);
 
+  // Keep cloud Web Push subscription synced so daily reminders fire even when app is closed
+  const { user, undoToast, dismissUndoToast } = store;
+  useEffect(() => {
+    if (!user?.id) return;
+    void syncPushSubscriptionToCloud({
+      userId: user.id,
+      settings: {
+        reminderEnabled: store.settings.reminderEnabled,
+        reminderTime: store.settings.reminderTime,
+        reminderOnlyIfNoExpenseToday: store.settings.reminderOnlyIfNoExpenseToday,
+        reminderMessage: store.settings.reminderMessage,
+      },
+      requestIfUnset: false,
+    });
+  }, [
+    user?.id,
+    store.settings.reminderEnabled,
+    store.settings.reminderTime,
+    store.settings.reminderOnlyIfNoExpenseToday,
+    store.settings.reminderMessage,
+  ]);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('add') === '1' || params.get('join')) {
@@ -211,7 +234,6 @@ export function App() {
   }, []);
 
   // Auto-join shared split group if user opens ?join=CODE and is signed in
-  const { user, undoToast, dismissUndoToast } = store;
   useEffect(() => {
     if (!pendingJoinCode) return;
     if (!user) {

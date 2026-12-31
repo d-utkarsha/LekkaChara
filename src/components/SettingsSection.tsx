@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   Bell,
@@ -40,6 +40,11 @@ import {
   requestReminderPermission,
   showExpenseReminderNotification,
 } from '../lib/notifications';
+import {
+  type BackgroundPushStatus,
+  sendServerTestPush,
+  syncPushSubscriptionToCloud,
+} from '../lib/webPush';
 import { playPopTick } from '../lib/sound';
 import type {
   AccentPreset,
@@ -103,6 +108,33 @@ export function SettingsSection({
     getNotificationPermissionState()
   );
   const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
+  const [bgPushStatus, setBgPushStatus] = useState<BackgroundPushStatus | null>(null);
+  const [testingBgPush, setTestingBgPush] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void syncPushSubscriptionToCloud({
+      userId: user?.id,
+      settings: {
+        reminderEnabled: settings.reminderEnabled,
+        reminderTime: settings.reminderTime,
+        reminderOnlyIfNoExpenseToday: settings.reminderOnlyIfNoExpenseToday,
+        reminderMessage: settings.reminderMessage,
+      },
+      requestIfUnset: false,
+    }).then((res) => {
+      if (active) setBgPushStatus(res.status);
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    user?.id,
+    settings.reminderEnabled,
+    settings.reminderTime,
+    settings.reminderOnlyIfNoExpenseToday,
+    settings.reminderMessage,
+  ]);
 
   const [nowDate] = useState(() => new Date());
   const baseYear = nowDate.getFullYear();
@@ -733,10 +765,12 @@ export function SettingsSection({
           </div>
           <span
             className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-              notifPerm === 'granted' && settings.reminderEnabled
+              notifPerm === 'granted' && settings.reminderEnabled && bgPushStatus === 'synced'
                 ? 'bg-[#E6F4EE] text-[#2D755C] dark:bg-[#1E332B] dark:text-[#84D1B5]'
                 : notifPerm === 'denied'
                 ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-300'
+                : notifPerm === 'granted' && settings.reminderEnabled
+                ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
                 : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#586377] dark:text-[#A6B1C4]'
             }`}
           >
@@ -745,7 +779,11 @@ export function SettingsSection({
               : notifPerm === 'denied'
               ? 'Permission Blocked'
               : settings.reminderEnabled && notifPerm === 'granted'
-              ? `Active at ${settings.reminderTime || '22:00'}`
+              ? bgPushStatus === 'synced'
+                ? `Background Push · ${settings.reminderTime || '22:00'}`
+                : bgPushStatus === 'signed_out'
+                ? `App-Open Only · ${settings.reminderTime || '22:00'}`
+                : `Active at ${settings.reminderTime || '22:00'}`
               : 'Off'}
           </span>
         </div>
@@ -770,12 +808,30 @@ export function SettingsSection({
                 }
               }
               playPopTick(true);
-              void onUpdateSettings({ reminderEnabled: next });
+              await onUpdateSettings({ reminderEnabled: next });
+              const syncRes = await syncPushSubscriptionToCloud({
+                userId: user?.id,
+                settings: {
+                  reminderEnabled: next,
+                  reminderTime: settings.reminderTime,
+                  reminderOnlyIfNoExpenseToday: settings.reminderOnlyIfNoExpenseToday,
+                  reminderMessage: settings.reminderMessage,
+                },
+                requestIfUnset: next,
+              });
+              setBgPushStatus(syncRes.status);
+              if (next && syncRes.status === 'synced') {
+                setNotifFeedback('Background Cloud Push enabled — fires even when LekkaChara is closed.');
+              } else if (next && syncRes.status === 'signed_out') {
+                setNotifFeedback('Sign in to Cloud Sync above so reminders still arrive when the app is closed.');
+              } else if (next && syncRes.error) {
+                setNotifFeedback(syncRes.error);
+              }
             }}
             className="accent-[var(--accent-primary)] w-4 h-4 shrink-0"
           />
           <span className="text-xs font-medium">
-            Send daily reminder notification if I forgot to log today’s expenses
+            Send daily reminder notification (works even when app is closed)
           </span>
         </label>
 
@@ -837,7 +893,7 @@ export function SettingsSection({
               );
               setNotifFeedback(
                 ok
-                  ? 'Test notification sent! Tap it to open Quick Add.'
+                  ? 'Instant notification sent! Tap it to open Quick Add.'
                   : 'Browser blocked the test notification.'
               );
             }}
@@ -845,8 +901,47 @@ export function SettingsSection({
           >
             <Bell className="w-3.5 h-3.5" /> Send Test Notification
           </button>
+          {user && settings.reminderEnabled && notifPerm === 'granted' && (
+            <button
+              type="button"
+              disabled={testingBgPush}
+              onClick={async () => {
+                setTestingBgPush(true);
+                setNotifFeedback(null);
+                const synced = await syncPushSubscriptionToCloud({
+                  userId: user.id,
+                  settings: {
+                    reminderEnabled: true,
+                    reminderTime: settings.reminderTime,
+                    reminderOnlyIfNoExpenseToday: settings.reminderOnlyIfNoExpenseToday,
+                    reminderMessage: settings.reminderMessage,
+                  },
+                  requestIfUnset: true,
+                });
+                setBgPushStatus(synced.status);
+                if (!synced.ok) {
+                  setTestingBgPush(false);
+                  setNotifFeedback(synced.error || 'Could not register background push on this device.');
+                  return;
+                }
+                const res = await sendServerTestPush();
+                setTestingBgPush(false);
+                setNotifFeedback(
+                  res.ok
+                    ? 'Cloud Background Push sent! This works even after closing LekkaChara.'
+                    : res.error || 'Cloud push failed — reload the installed app and retry.'
+                );
+              }}
+              className="py-2 px-3.5 btn-soft text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${testingBgPush ? 'animate-spin' : ''}`} />
+              {testingBgPush ? 'Sending Cloud Push...' : 'Test Background Push'}
+            </button>
+          )}
           <span className="text-xs text-[#647084] dark:text-[#9AA5B8]">
-            Install LekkaChara as an App (Add to Home Screen) for reliable mobile delivery.
+            {bgPushStatus === 'synced'
+              ? 'Cloud Push synced — notifications arrive even when the app is closed.'
+              : 'Sign in to Cloud Sync & install LekkaChara for notifications when closed.'}
           </span>
         </div>
 
