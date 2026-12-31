@@ -1,77 +1,35 @@
 import { useState } from 'react';
-import {
-  Check,
-  Copy,
-  ExternalLink,
-  Gauge,
-  Plus,
-  Smartphone,
-  Sparkles,
-} from 'lucide-react';
-import { computeMonthBudgetStats, formatINR, toISODate, toYearMonth } from '../lib/finance';
+import { Check, Copy, ExternalLink, Plus, Smartphone } from 'lucide-react';
+import { computeMonthBudgetStats, formatINR, toYearMonth } from '../lib/finance';
 import { playPopTick, triggerHaptic } from '../lib/sound';
-import type { AppSettings, Category, Expense, MonthlyBudget } from '../types';
+import type { AppSettings, Expense, MonthlyBudget } from '../types';
 
 interface WidgetViewProps {
   expenses: Expense[];
-  categories: Category[];
   budgetConfig: MonthlyBudget;
   settings: AppSettings;
-  onQuickLog: (data: Omit<Expense, 'id' | 'createdAt'>) => Promise<void>;
   onOpenCustomAdd: () => void;
   onExitWidget: () => void;
 }
 
-type WidgetSlotSize = '2x4' | '4x4';
-
-const PRESET_TAPS: { amount: number; label: string; category: string; emoji: string }[] = [
-  { amount: 20, label: 'Chai', category: 'Food', emoji: '☕' },
-  { amount: 50, label: 'Auto', category: 'Travel', emoji: '🛺' },
-  { amount: 100, label: 'Snack', category: 'Food', emoji: '🍪' },
-  { amount: 200, label: 'Meal', category: 'Food', emoji: '🍽️' },
-];
+type WidgetSlotSize = '2x2' | '2x4';
 
 export function WidgetView({
   expenses,
-  categories,
   budgetConfig,
   settings,
-  onQuickLog,
   onOpenCustomAdd,
   onExitWidget,
 }: WidgetViewProps) {
-  const [slotSize, setSlotSize] = useState<WidgetSlotSize>('4x4');
-  const [loggingIdx, setLoggingIdx] = useState<number | null>(null);
+  const [slotSize, setSlotSize] = useState<WidgetSlotSize>('2x2');
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   const [today] = useState(() => new Date());
   const ym = toYearMonth(today);
-  const isoToday = toISODate(today);
   const stats = computeMonthBudgetStats(expenses, ym, budgetConfig, today);
   const sym = settings.currencySymbol ?? '₹';
   const dec = settings.showDecimals ? 2 : 0;
   const hide = settings.hideAmounts;
-
-  const todayEntries = expenses.filter((e) => e.expenseDate === isoToday).slice(0, 2);
-
-  const handlePresetTap = async (preset: (typeof PRESET_TAPS)[number], idx: number) => {
-    setLoggingIdx(idx);
-    try {
-      const matched = categories.find((c) => c.name === preset.category);
-      await onQuickLog({
-        amount: preset.amount,
-        expenseDate: isoToday,
-        categoryId: matched?.id ?? null,
-        categoryName: matched?.name ?? preset.category,
-        isExtra: false,
-        paymentMethod: settings.defaultPaymentMethod,
-        note: preset.label,
-        tags: ['widget'],
-      });
-    } finally {
-      setLoggingIdx(null);
-    }
-  };
 
   const handleCopyWidgetUrl = async () => {
     playPopTick(settings.soundEffects);
@@ -81,12 +39,17 @@ export function WidgetView({
     setTimeout(() => setCopiedUrl(false), 2200);
   };
 
+  const openAddModal = () => {
+    triggerHaptic(10);
+    onOpenCustomAdd();
+  };
+
   return (
     <div className="max-w-md mx-auto space-y-4 animate-card-in">
-      {/* Header + 2x4 / 4x4 Layout Switcher */}
+      {/* Switcher: 2x2 vs 2x4 */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-1 p-1 rounded-2xl bg-white dark:bg-[#161B26] border border-black/[0.06] dark:border-white/[0.08]">
-          {(['2x4', '4x4'] as const).map((sz) => (
+          {(['2x2', '2x4'] as const).map((sz) => (
             <button
               key={sz}
               type="button"
@@ -100,7 +63,7 @@ export function WidgetView({
                   : 'text-[#586377] dark:text-[#A6B1C4]'
               }`}
             >
-              {sz === '2x4' ? '2×4 Compact' : '4×4 Card'}
+              {sz === '2x2' ? '2×2 Widget' : '2×4 Widget'}
             </button>
           ))}
         </div>
@@ -118,219 +81,145 @@ export function WidgetView({
         </button>
       </div>
 
-      {/* WIDGET SURFACE */}
-      {slotSize === '2x4' ? (
-        /* 2x4 COMPACT HORIZONTAL STRIP */
-        <div className="rounded-3xl pastel-hero-light p-4 shadow-md border border-black/[0.07] dark:border-white/[0.1] space-y-3">
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-2xl bg-white/85 dark:bg-[#1F2636]/90 px-2.5 py-2 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[9px] text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
-                Max / Day
+      {/* WIDGET CARD — Exact order: Daily Spent -> Max Allowed -> Daily Avg -> Add Expense Button */}
+      {slotSize === '2x2' ? (
+        <div className="max-w-[290px] mx-auto rounded-3xl pastel-hero-light p-4 shadow-lg border border-black/[0.08] dark:border-white/[0.1] space-y-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <div className="flex items-center gap-1.5">
+              <img src="./icon-192.png" alt="LekkaChara" className="w-5 h-5 rounded-md" />
+              <span className="font-serif-display text-sm font-bold text-[#141923] dark:text-white">
+                LekkaChara
               </span>
-              <p className="font-num text-[clamp(0.9rem,3.4vw,1.1rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-1.5">
-                {formatINR(stats.maxAllowedPerDay, hide, dec, sym)}
-              </p>
             </div>
-            <div className="rounded-2xl bg-white/85 dark:bg-[#1F2636]/90 px-2.5 py-2 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[9px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
-                Daily Avg
+            <span className="type-eyebrow text-[9px] text-[#586377] dark:text-[#A6B1C4]">
+              2×2
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 aspect-square">
+            {/* 1. Daily Spent */}
+            <div className="rounded-2xl bg-[#FFEFE6]/95 dark:bg-[#2F211B]/90 p-3 flex flex-col justify-between min-w-0">
+              <span className="type-eyebrow text-[9.5px] text-[#A84D24] dark:text-[#FFB08A] whitespace-nowrap truncate">
+                Daily Spent
               </span>
-              <p className="font-num text-[clamp(0.9rem,3.4vw,1.1rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-1.5">
-                {formatINR(stats.dailyAverage, hide, dec, sym)}
-              </p>
-            </div>
-            <div className="rounded-2xl bg-white/85 dark:bg-[#1F2636]/90 px-2.5 py-2 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[9px] text-[#A84D24] dark:text-[#FFB08A] whitespace-nowrap truncate">
-                Today
-              </span>
-              <p className="font-num text-[clamp(0.9rem,3.4vw,1.1rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-1.5">
+              <p className="font-num text-[clamp(1rem,4vw,1.25rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white">
                 {formatINR(stats.todaySpent, hide, dec, sym)}
               </p>
             </div>
-          </div>
 
-          <div className="grid grid-cols-4 gap-1.5">
-            {PRESET_TAPS.slice(0, 3).map((p, idx) => (
-              <button
-                key={p.label}
-                type="button"
-                disabled={loggingIdx !== null}
-                onClick={() => void handlePresetTap(p, idx)}
-                className="py-2 px-1.5 rounded-xl bg-white/95 dark:bg-[#1F2636] border border-black/[0.06] dark:border-white/[0.08] text-[11px] font-bold font-num text-[#141923] dark:text-white flex items-center justify-center gap-1 tactile-press"
-              >
-                <span>{p.emoji}</span>
-                <span>+{sym}{p.amount}</span>
-              </button>
-            ))}
+            {/* 2. Max Allowed */}
+            <div className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/90 p-3 flex flex-col justify-between min-w-0">
+              <span className="type-eyebrow text-[9.5px] text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
+                Max Allowed
+              </span>
+              <p className="font-num text-[clamp(1rem,4vw,1.25rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white">
+                {formatINR(stats.maxAllowedPerDay, hide, dec, sym)}
+              </p>
+            </div>
+
+            {/* 3. Daily Avg */}
+            <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/90 p-3 flex flex-col justify-between min-w-0">
+              <span className="type-eyebrow text-[9.5px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
+                Avg
+              </span>
+              <p className="font-num text-[clamp(1rem,4vw,1.25rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white">
+                {formatINR(stats.dailyAverage, hide, dec, sym)}
+              </p>
+            </div>
+
+            {/* 4. Add Expense Button */}
             <button
               type="button"
-              onClick={() => {
-                triggerHaptic(10);
-                onOpenCustomAdd();
-              }}
-              className="py-2 px-1.5 rounded-xl accent-btn text-[11px] font-bold flex items-center justify-center gap-1"
+              onClick={openAddModal}
+              className="rounded-2xl accent-btn p-3 flex flex-col items-center justify-center gap-1.5 shadow-sm tactile-press"
             >
-              <Plus className="w-3.5 h-3.5" /> Add
+              <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
+                <Plus className="w-5 h-5" />
+              </span>
+              <span className="text-xs font-bold leading-tight text-center">Add Expense</span>
             </button>
           </div>
         </div>
       ) : (
-        /* 4x4 FULL WIDGET CARD (NO GOAL/STREAK) */
-        <div className="rounded-3xl pastel-hero-light p-5 shadow-md border border-black/[0.07] dark:border-white/[0.1] space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <img src="./icon-192.png" alt="LekkaChara" className="w-8 h-8 rounded-xl shadow-xs shrink-0" />
-              <div className="min-w-0">
-                <p className="type-eyebrow text-[10px]" style={{ color: 'var(--accent-primary)' }}>
-                  4×4 Daily Widget
-                </p>
-                <h2 className="type-hero text-lg font-bold text-[#141923] dark:text-white leading-tight">
-                  Today&apos;s Allowance
-                </h2>
-              </div>
+        /* 2x4 WIDE STRIP WIDGET — Exact same order: Daily Spent | Max Allowed | Avg | Add Expense */
+        <div className="rounded-3xl pastel-hero-light p-3.5 shadow-lg border border-black/[0.08] dark:border-white/[0.1] space-y-2">
+          <div className="flex items-center justify-between px-0.5">
+            <div className="flex items-center gap-1.5">
+              <img src="./icon-192.png" alt="LekkaChara" className="w-4 h-4 rounded-md" />
+              <span className="font-serif-display text-xs font-bold text-[#141923] dark:text-white">
+                LekkaChara
+              </span>
             </div>
-            <span className="px-2.5 py-1 rounded-full accent-soft-pill font-num text-[11px] font-bold whitespace-nowrap">
-              {stats.daysRemaining}d left
+            <span className="type-eyebrow text-[9px] text-[#586377] dark:text-[#A6B1C4]">
+              2×4
             </span>
           </div>
 
-          {/* 3 Aligned KPI Tiles */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/90 p-3 flex flex-col justify-between min-w-0 border border-[#BCE2D2]/60 dark:border-transparent">
-              <span className="type-eyebrow text-[9.5px] text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
-                Max / Day
+          <div className="grid grid-cols-4 gap-2 items-stretch">
+            {/* 1. Daily Spent */}
+            <div className="rounded-2xl bg-[#FFEFE6]/95 dark:bg-[#2F211B]/90 px-2.5 py-2.5 flex flex-col justify-between min-w-0">
+              <span className="type-eyebrow text-[8.5px] sm:text-[9.5px] text-[#A84D24] dark:text-[#FFB08A] whitespace-nowrap truncate">
+                Spent
               </span>
-              <p className="font-num text-[clamp(0.95rem,3.6vw,1.2rem)] font-bold tabular-nums whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
+              <p className="font-num text-[clamp(0.8rem,3.1vw,1rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
+                {formatINR(stats.todaySpent, hide, dec, sym)}
+              </p>
+            </div>
+
+            {/* 2. Max Allowed */}
+            <div className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/90 px-2.5 py-2.5 flex flex-col justify-between min-w-0">
+              <span className="type-eyebrow text-[8.5px] sm:text-[9.5px] text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
+                Max
+              </span>
+              <p className="font-num text-[clamp(0.8rem,3.1vw,1rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
                 {formatINR(stats.maxAllowedPerDay, hide, dec, sym)}
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/90 p-3 flex flex-col justify-between min-w-0 border border-[#C3DCFC]/60 dark:border-transparent">
-              <span className="type-eyebrow text-[9.5px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
-                Daily Avg
+            {/* 3. Avg */}
+            <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/90 px-2.5 py-2.5 flex flex-col justify-between min-w-0">
+              <span className="type-eyebrow text-[8.5px] sm:text-[9.5px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
+                Avg
               </span>
-              <p className="font-num text-[clamp(0.95rem,3.6vw,1.2rem)] font-bold tabular-nums whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
+              <p className="font-num text-[clamp(0.8rem,3.1vw,1rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
                 {formatINR(stats.dailyAverage, hide, dec, sym)}
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#FFEFE6]/90 dark:bg-[#2F211B]/90 p-3 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[9.5px] text-[#A84D24] dark:text-[#FFB08A] whitespace-nowrap truncate">
-                Today
-              </span>
-              <p className="font-num text-[clamp(0.95rem,3.6vw,1.2rem)] font-bold tabular-nums whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
-                {formatINR(stats.todaySpent, hide, dec, sym)}
-              </p>
-            </div>
-          </div>
-
-          {/* Monthly Remaining Strip */}
-          <div className="rounded-2xl bg-white/85 dark:bg-[#1F2636]/90 p-3 space-y-1.5 border border-black/[0.04] dark:border-white/[0.06]">
-            <div className="flex items-center justify-between text-[11px] font-semibold">
-              <span className="flex items-center gap-1.5 text-[#586377] dark:text-[#A6B1C4]">
-                <Gauge className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
-                Month left:{' '}
-                <strong className="font-num text-[#141923] dark:text-white">
-                  {formatINR(stats.amountLeft, hide, dec, sym)}
-                </strong>
-              </span>
-              <span className="font-num text-[#141923] dark:text-white">
-                {Math.round(stats.progressPct)}%
-              </span>
-            </div>
-            <div className="h-2 rounded-full bg-black/5 dark:bg-white/10 overflow-hidden">
-              <div
-                className="h-full rounded-full transition-all duration-500 ease-out"
-                style={{
-                  width: `${Math.min(100, Math.round(stats.progressPct))}%`,
-                  backgroundColor: stats.amountLeft < 0 ? '#E06C75' : 'var(--accent-primary)',
-                }}
-              />
-            </div>
-          </div>
-
-          {/* 1-Tap Quick-Log Chips */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="type-eyebrow text-[#586377] dark:text-[#A6B1C4]">
-                1-Tap Quick Log
-              </span>
-              <span className="text-[10px] text-[#586377] dark:text-[#A6B1C4] flex items-center gap-1">
-                <Sparkles className="w-3 h-3" style={{ color: 'var(--accent-primary)' }} />
-                Instant haptic save
-              </span>
-            </div>
-
-            <div className="grid grid-cols-4 gap-2">
-              {PRESET_TAPS.map((p, idx) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  disabled={loggingIdx !== null}
-                  onClick={() => void handlePresetTap(p, idx)}
-                  className="py-2.5 px-2 rounded-2xl bg-white dark:bg-[#1F2636] border border-black/[0.06] dark:border-white/[0.08] flex flex-col items-center justify-center gap-0.5 shadow-2xs tactile-press"
-                >
-                  <span className="text-base">{p.emoji}</span>
-                  <span className="font-num text-xs font-bold text-[#141923] dark:text-white">
-                    +{sym}{p.amount}
-                  </span>
-                  <span className="text-[10px] text-[#586377] dark:text-[#A6B1C4]">{p.label}</span>
-                </button>
-              ))}
-            </div>
-
-            {todayEntries.length > 0 && (
-              <div className="pt-1 space-y-1">
-                {todayEntries.map((e) => (
-                  <div
-                    key={e.id}
-                    className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-xl bg-white/70 dark:bg-[#1F2636]/70"
-                  >
-                    <span className="truncate text-[#586377] dark:text-[#A6B1C4]">
-                      {e.categoryName} · {e.note || 'Logged'}
-                    </span>
-                    <strong className="font-num text-[#141923] dark:text-white shrink-0 ml-2">
-                      {formatINR(e.amount, hide, dec, sym)}
-                    </strong>
-                  </div>
-                ))}
-              </div>
-            )}
-
+            {/* 4. Add Button */}
             <button
               type="button"
-              onClick={() => {
-                triggerHaptic(10);
-                onOpenCustomAdd();
-              }}
-              className="w-full py-3 rounded-2xl accent-btn text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm"
+              onClick={openAddModal}
+              className="rounded-2xl accent-btn px-2 py-2.5 flex flex-col items-center justify-center gap-1 shadow-xs tactile-press"
             >
-              <Plus className="w-4 h-4" /> Custom Amount / BHIM Paste
+              <Plus className="w-4 h-4" />
+              <span className="text-[10px] font-bold leading-none whitespace-nowrap">Add</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Home Screen Setup Card */}
+      {/* Honest Home-Screen Native Widget Note */}
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 border border-black/[0.06] dark:border-white/[0.08] space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-bold text-[#141923] dark:text-white">
-            <Smartphone className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
-            <span>Pin to Phone Home Screen</span>
+            <Smartphone className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+            <span>True 2×2 / 2×4 Android Launcher Widget</span>
           </div>
           <button
             type="button"
             onClick={() => void handleCopyWidgetUrl()}
-            className="px-2.5 py-1 rounded-xl accent-soft-pill text-[11px] font-semibold flex items-center gap-1 tactile-press"
+            className="px-2.5 py-1 rounded-xl accent-soft-pill text-[11px] font-semibold flex items-center gap-1 tactile-press shrink-0"
           >
             {copiedUrl ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-            {copiedUrl ? 'Copied' : 'Copy Link'}
+            {copiedUrl ? 'Copied' : 'Copy URL'}
           </button>
         </div>
         <p className="text-[11px] text-[#586377] dark:text-[#A6B1C4] leading-relaxed">
-          • Long-press the installed LekkaChara icon for <strong>Daily Widget</strong> /{' '}
-          <strong>Add Expense</strong>, or open the copied <code>?widget=1</code> link in Chrome and tap{' '}
-          <strong>Add to Home screen</strong>.
+          Browser web apps (PWAs) open as icons/shortcuts and cannot directly render live Android{' '}
+          <code>AppWidgetProvider</code> boxes on your wallpaper by themselves. Use the copied{' '}
+          <code>?widget=1</code> shortcut for 1-tap access, or pin a free <strong>KWGT</strong> /{' '}
+          <strong>HTTP Shortcuts</strong> 2×2 or 2×4 Android widget linked to <code>?add=1</code>.
         </p>
       </div>
     </div>

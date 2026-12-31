@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   BarChart3,
@@ -416,9 +417,11 @@ export function SplitsSection({
 
   const computeSplitsMap = (): { splits: Record<string, number>; error: string | null } => {
     if (!activeGroup) return { splits: {}, error: 'No active group' };
+    const effectiveIncluded =
+      splitType === 'equal' ? includedIds : activeGroup.members.map((m) => m.id);
     return calculateSplitShares(
       activeGroup.members,
-      includedIds,
+      effectiveIncluded,
       paidById,
       splitType,
       Number(expAmount) || 0,
@@ -546,139 +549,6 @@ export function SplitsSection({
 
   return (
     <div className="space-y-4">
-      {/* SEPARATE PAY & RECEIVE OVERVIEW (1-on-1 / Trip / Group) */}
-      {groups.length > 0 && (
-        <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 sm:p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="type-eyebrow text-[10px]" style={{ color: 'var(--accent-primary)' }}>
-                Overall Pay &amp; Receive
-              </p>
-              <h3 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
-                Balance Across Splits
-              </h3>
-            </div>
-
-            <div className="flex flex-wrap gap-1 p-1 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
-              {(
-                [
-                  { id: 'all', label: 'All' },
-                  { id: 'person', label: '🧑 1-on-1' },
-                  { id: 'trip', label: '✈️ Trips' },
-                  { id: 'group', label: '🏠 Groups' },
-                ] as const
-              ).map((tab) => {
-                const active = scopeFilter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      playPopTick(settings.soundEffects);
-                      setScopeFilter(tab.id);
-                    }}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold tactile-press ${
-                      active ? 'accent-btn shadow-2xs' : 'text-[#586377] dark:text-[#A6B1C4]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-2xl bg-[#E6F4EE]/90 dark:bg-[#1E332B]/85 p-3 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[9.5px] sm:text-[10px] text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
-                Receive
-              </span>
-              <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#256750] dark:text-[#84D1B5] mt-2">
-                {formatINR(overallPortfolio.toReceive, hideAmounts, decimals, curSymbol)}
-              </p>
-            </div>
-
-            <div className="rounded-2xl bg-[#FFEAF1]/90 dark:bg-[#3B222C]/85 p-3 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[9.5px] sm:text-[10px] text-[#A8385E] dark:text-[#FF9EBF] whitespace-nowrap truncate">
-                To Pay
-              </span>
-              <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#A8385E] dark:text-[#FF9EBF] mt-2">
-                {formatINR(overallPortfolio.toPay, hideAmounts, decimals, curSymbol)}
-              </p>
-            </div>
-
-            <div className="rounded-2xl bg-[#E8F2FF]/90 dark:bg-[#1E2E45]/85 p-3 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[9.5px] sm:text-[10px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
-                Net
-              </span>
-              <p
-                className={`font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap mt-2 ${
-                  overallPortfolio.netBalance > 0.01
-                    ? 'text-[#256750] dark:text-[#84D1B5]'
-                    : overallPortfolio.netBalance < -0.01
-                    ? 'text-[#A8385E] dark:text-[#FF9EBF]'
-                    : 'text-[#141923] dark:text-white'
-                }`}
-              >
-                {overallPortfolio.netBalance > 0.01 ? '+' : ''}
-                {formatINR(overallPortfolio.netBalance, hideAmounts, decimals, curSymbol)}
-              </p>
-            </div>
-          </div>
-
-          {overallPortfolio.scoped.length === 0 ? (
-            <p className="text-xs text-[#647084] dark:text-[#9AA5B8] py-2">
-              No workspaces in this filter yet.
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
-              {overallPortfolio.scoped.map(({ group: g, selfNet }) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() => {
-                    playPopTick(settings.soundEffects);
-                    setActiveGroupId(g.id);
-                    setCatFilter('All');
-                    setMemberFilter('All');
-                  }}
-                  className={`px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-left text-xs border transition tactile-press ${
-                    activeGroup?.id === g.id
-                      ? 'accent-soft-pill border-[var(--accent-primary)]/40'
-                      : 'bg-[#F5F7FC] dark:bg-[#1F2636] border-transparent text-[#141923] dark:text-white'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-base shrink-0">{g.avatarEmoji}</span>
-                    <div className="min-w-0">
-                      <span className="font-semibold block truncate">{g.name}</span>
-                      <span className="text-[10px] opacity-70 capitalize">
-                        {g.groupType === 'person' ? '1-on-1' : g.groupType}
-                      </span>
-                    </div>
-                  </div>
-                  <span
-                    className={`font-num text-[11px] font-bold whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full ${
-                      selfNet > 0.01
-                        ? 'bg-[#E6F4EE] text-[#256750] dark:bg-[#1E332B] dark:text-[#84D1B5]'
-                        : selfNet < -0.01
-                        ? 'bg-[#FFEAF1] text-[#A8385E] dark:bg-[#3B222C] dark:text-[#FF9EBF]'
-                        : 'bg-black/5 dark:bg-white/10 text-[#647084] dark:text-[#9AA5B8]'
-                    }`}
-                  >
-                    {selfNet > 0.01
-                      ? `Receive ${formatINR(selfNet, hideAmounts, decimals, curSymbol)}`
-                      : selfNet < -0.01
-                      ? `Pay ${formatINR(Math.abs(selfNet), hideAmounts, decimals, curSymbol)}`
-                      : 'Settled'}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Action Buttons Row (never clipped on mobile!) */}
       <div className="grid grid-cols-2 gap-2.5">
         <button
@@ -1279,10 +1149,145 @@ export function SplitsSection({
         </>
       )}
 
+      {/* SEPARATE PAY & RECEIVE OVERVIEW (1-on-1 / Trip / Group) — Positioned at Bottom */}
+      {groups.length > 0 && (
+        <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 sm:p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="type-eyebrow text-[10px]" style={{ color: 'var(--accent-primary)' }}>
+                Overall Pay &amp; Receive
+              </p>
+              <h3 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
+                Balance Across Splits
+              </h3>
+            </div>
+
+            <div className="flex flex-wrap gap-1 p-1 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'person', label: '🧑 1-on-1' },
+                  { id: 'trip', label: '✈️ Trips' },
+                  { id: 'group', label: '🏠 Groups' },
+                ] as const
+              ).map((tab) => {
+                const active = scopeFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      playPopTick(settings.soundEffects);
+                      setScopeFilter(tab.id);
+                    }}
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold tactile-press ${
+                      active ? 'accent-btn shadow-2xs' : 'text-[#586377] dark:text-[#A6B1C4]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="rounded-2xl bg-[#E6F4EE]/90 dark:bg-[#1E332B]/85 p-3 flex flex-col justify-between min-w-0">
+              <span className="type-eyebrow text-[9.5px] sm:text-[10px] text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
+                Receive
+              </span>
+              <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#256750] dark:text-[#84D1B5] mt-2">
+                {formatINR(overallPortfolio.toReceive, hideAmounts, decimals, curSymbol)}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-[#FFEAF1]/90 dark:bg-[#3B222C]/85 p-3 flex flex-col justify-between min-w-0">
+              <span className="type-eyebrow text-[9.5px] sm:text-[10px] text-[#A8385E] dark:text-[#FF9EBF] whitespace-nowrap truncate">
+                To Pay
+              </span>
+              <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#A8385E] dark:text-[#FF9EBF] mt-2">
+                {formatINR(overallPortfolio.toPay, hideAmounts, decimals, curSymbol)}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-[#E8F2FF]/90 dark:bg-[#1E2E45]/85 p-3 flex flex-col justify-between min-w-0">
+              <span className="type-eyebrow text-[9.5px] sm:text-[10px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
+                Net
+              </span>
+              <p
+                className={`font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap mt-2 ${
+                  overallPortfolio.netBalance > 0.01
+                    ? 'text-[#256750] dark:text-[#84D1B5]'
+                    : overallPortfolio.netBalance < -0.01
+                    ? 'text-[#A8385E] dark:text-[#FF9EBF]'
+                    : 'text-[#141923] dark:text-white'
+                }`}
+              >
+                {overallPortfolio.netBalance > 0.01 ? '+' : ''}
+                {formatINR(overallPortfolio.netBalance, hideAmounts, decimals, curSymbol)}
+              </p>
+            </div>
+          </div>
+
+          {overallPortfolio.scoped.length === 0 ? (
+            <p className="text-xs text-[#647084] dark:text-[#9AA5B8] py-2">
+              No workspaces in this filter yet.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+              {overallPortfolio.scoped.map(({ group: g, selfNet }) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => {
+                    playPopTick(settings.soundEffects);
+                    setActiveGroupId(g.id);
+                    setCatFilter('All');
+                    setMemberFilter('All');
+                  }}
+                  className={`px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-left text-xs border transition tactile-press ${
+                    activeGroup?.id === g.id
+                      ? 'accent-soft-pill border-[var(--accent-primary)]/40'
+                      : 'bg-[#F5F7FC] dark:bg-[#1F2636] border-transparent text-[#141923] dark:text-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-base shrink-0">{g.avatarEmoji}</span>
+                    <div className="min-w-0">
+                      <span className="font-semibold block truncate">{g.name}</span>
+                      <span className="text-[10px] opacity-70 capitalize">
+                        {g.groupType === 'person' ? '1-on-1' : g.groupType}
+                      </span>
+                    </div>
+                  </div>
+                  <span
+                    className={`font-num text-[11px] font-bold whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full ${
+                      selfNet > 0.01
+                        ? 'bg-[#E6F4EE] text-[#256750] dark:bg-[#1E332B] dark:text-[#84D1B5]'
+                        : selfNet < -0.01
+                        ? 'bg-[#FFEAF1] text-[#A8385E] dark:bg-[#3B222C] dark:text-[#FF9EBF]'
+                        : 'bg-black/5 dark:bg-white/10 text-[#647084] dark:text-[#9AA5B8]'
+                    }`}
+                  >
+                    {selfNet > 0.01
+                      ? `Receive ${formatINR(selfNet, hideAmounts, decimals, curSymbol)}`
+                      : selfNet < -0.01
+                      ? `Pay ${formatINR(Math.abs(selfNet), hideAmounts, decimals, curSymbol)}`
+                      : 'Settled'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Modal: Join Shared Group by Code */}
-      {joinOpen && (
-        <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
-          <div className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-6 shadow-2xl animate-sheet-up">
+      {joinOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
+          <div className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-6 shadow-2xl animate-sheet-up overflow-x-hidden">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display text-base font-bold">Join Live Shared Group</h3>
               <button type="button" onClick={() => setJoinOpen(false)} className="p-1.5 text-[#647084]">
@@ -1314,13 +1319,16 @@ export function SplitsSection({
               </button>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Modal: New / Edit Trip, Person, or Group */}
-      {groupModalOpen && (
-        <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
-          <div className="w-full sm:max-w-md max-h-[85dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-5 sm:p-6 shadow-2xl animate-sheet-up">
+      {groupModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
+          <div className="w-full sm:max-w-md max-h-[85dvh] overflow-y-auto overflow-x-hidden rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-5 sm:p-6 shadow-2xl animate-sheet-up">
             <div className="sticky top-0 z-10 bg-white dark:bg-[#161B26] pb-3 mb-3 border-b border-black/5 dark:border-white/5 flex items-center justify-between">
               <h3 className="font-display text-base font-bold text-[#171C26] dark:text-white">
                 {editingGroupId ? 'Edit Trip / Split Group' : 'New Trip, Person or Group'}
@@ -1397,7 +1405,7 @@ export function SplitsSection({
                 <span className="block text-xs font-semibold text-[#647084] mb-1.5">
                   Choose Avatar ({AVATAR_EMOJIS.length} realistic options)
                 </span>
-                <div className="grid grid-cols-8 gap-1.5 max-h-36 overflow-y-auto p-1">
+                <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5 max-h-36 overflow-y-auto p-1">
                   {AVATAR_EMOJIS.map((em, idx) => (
                     <button
                       key={`${em}-${idx}`}
@@ -1405,7 +1413,7 @@ export function SplitsSection({
                       onClick={() => setGroupEmoji(em)}
                       className={`h-9 rounded-xl text-lg flex items-center justify-center transition ${
                         groupEmoji === em
-                          ? 'bg-[#EFEAFF] dark:bg-[#2B2542] ring-2 ring-[#9B89D9] scale-105'
+                          ? 'accent-soft-pill ring-2 ring-[var(--accent-primary)] scale-105'
                           : 'bg-[#F5F7FC] dark:bg-[#1F2636]'
                       }`}
                     >
@@ -1417,7 +1425,7 @@ export function SplitsSection({
 
               <div>
                 <span className="block text-xs font-semibold text-[#647084] mb-1.5">Accent Colour</span>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {(['lavender', 'sage', 'peach', 'sky', 'rose', 'amber', 'mint'] as PastelColorKey[]).map(
                     (c) => (
                       <button
@@ -1435,19 +1443,23 @@ export function SplitsSection({
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-2xl bg-[#9B89D9] hover:bg-[#8975cf] text-white text-sm font-semibold"
+                className="w-full py-3 rounded-2xl accent-btn text-sm font-semibold shadow-sm"
               >
                 {editingGroupId ? 'Save Changes' : 'Create Shared Workspace'}
               </button>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Modal: Add / Edit Split Expense */}
-      {expModalOpen && activeGroup && (
-        <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
-          <div className="w-full sm:max-w-lg max-h-[85dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-5 sm:p-6 shadow-2xl animate-sheet-up">
+      {expModalOpen &&
+        activeGroup &&
+        typeof document !== 'undefined' &&
+        createPortal(
+        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
+          <div className="w-full sm:max-w-lg max-h-[85dvh] overflow-y-auto overflow-x-hidden rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-5 sm:p-6 shadow-2xl animate-sheet-up">
             <div className="sticky top-0 z-10 bg-white dark:bg-[#161B26] pb-3 mb-3 border-b border-black/5 dark:border-white/5 flex items-center justify-between">
               <h3 className="font-display text-base font-bold text-[#171C26] dark:text-white truncate pr-2">
                 {editingExpId ? 'Edit Bill in' : 'Add Bill in'} {activeGroup.avatarEmoji} {activeGroup.name}
@@ -1537,57 +1549,6 @@ export function SplitsSection({
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-xs font-semibold text-[#647084]">
-                    Split Between ({includedIds.length}/{activeGroup.members.length} ticked)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setIncludedIds(
-                        includedIds.length === activeGroup.members.length
-                          ? []
-                          : activeGroup.members.map((m) => m.id)
-                      )
-                    }
-                    className="text-[11px] font-semibold text-[#9B89D9]"
-                  >
-                    {includedIds.length === activeGroup.members.length ? 'Uncheck All' : 'Select All'}
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5 mb-3">
-                  {activeGroup.members.map((m) => {
-                    const checked = includedIds.includes(m.id);
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          playPopTick(settings.soundEffects);
-                          toggleIncludedMember(m.id);
-                        }}
-                        className={`px-3 py-1.5 rounded-2xl text-xs font-semibold flex items-center gap-1.5 border tactile-press ${
-                          checked
-                            ? 'accent-soft-pill border-[var(--accent-primary)]/50'
-                            : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#9AA5B8] border-transparent line-through opacity-65'
-                        }`}
-                      >
-                        <span
-                          className={`w-4 h-4 rounded-md flex items-center justify-center text-[10px] ${
-                            checked
-                              ? 'accent-btn'
-                              : 'border border-[#9AA5B8]/50 text-transparent'
-                          }`}
-                        >
-                          ✓
-                        </span>
-                        <span>{m.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
                 <span className="block text-xs font-semibold text-[#647084] mb-1.5">How to Split?</span>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {[
@@ -1596,7 +1557,7 @@ export function SplitsSection({
                       label: activeGroup.isDirectPerson
                         ? paidById === selfMember?.id
                           ? `100% ${otherPersonName}`
-                          : '100% You'
+                          : '100% Me'
                         : '100% Others',
                     },
                     { id: 'equal', label: activeGroup.isDirectPerson ? '50/50 Equal' : 'Equal' },
@@ -1621,6 +1582,62 @@ export function SplitsSection({
                     </button>
                   ))}
                 </div>
+
+                {splitType === 'equal' && (
+                  <div className="mt-2.5 p-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-[#647084]">
+                        Include in Equal split ({includedIds.length}/{activeGroup.members.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playPopTick(settings.soundEffects);
+                          setIncludedIds(
+                            includedIds.length === activeGroup.members.length
+                              ? []
+                              : activeGroup.members.map((m) => m.id)
+                          );
+                        }}
+                        className="text-[11px] font-semibold"
+                        style={{ color: 'var(--accent-primary)' }}
+                      >
+                        {includedIds.length === activeGroup.members.length ? 'Uncheck All' : 'Select All'}
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {activeGroup.members.map((m) => {
+                        const checked = includedIds.includes(m.id);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              playPopTick(settings.soundEffects);
+                              toggleIncludedMember(m.id);
+                            }}
+                            className={`px-3 py-1.5 rounded-2xl text-xs font-semibold flex items-center gap-1.5 border tactile-press ${
+                              checked
+                                ? 'accent-soft-pill border-[var(--accent-primary)]/50'
+                                : 'bg-white dark:bg-[#161B26] text-[#9AA5B8] border-transparent line-through opacity-65'
+                            }`}
+                          >
+                            <span
+                              className={`w-4 h-4 rounded-md flex items-center justify-center text-[10px] ${
+                                checked
+                                  ? 'accent-btn'
+                                  : 'border border-[#9AA5B8]/50 text-transparent'
+                              }`}
+                            >
+                              ✓
+                            </span>
+                            <span>{m.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {(splitType === 'exact' || splitType === 'percent') && (
                   <div className="mt-2.5 space-y-2 p-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
@@ -1666,7 +1683,8 @@ export function SplitsSection({
               </button>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

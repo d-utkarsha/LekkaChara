@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Cloud, Eye, EyeOff, Lock, Mail, Sparkles, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
@@ -54,9 +55,11 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4">
-      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-6 shadow-2xl border border-black/5 dark:border-white/10 animate-sheet-up">
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
+      <div className="w-full sm:max-w-md max-h-[85dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-6 shadow-2xl border border-black/5 dark:border-white/10 animate-sheet-up">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B] flex items-center justify-center text-[#2D755C] dark:text-[#84D1B5]">
@@ -164,7 +167,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-2xl bg-[#5EA38C] hover:bg-[#4e8f79] text-white font-semibold text-sm transition flex items-center justify-center gap-2 disabled:opacity-60"
+            className="w-full py-3 rounded-2xl accent-btn font-semibold text-sm transition flex items-center justify-center gap-2 disabled:opacity-60"
           >
             <Sparkles className="w-4 h-4" />
             {loading ? 'Connecting...' : mode === 'signin' ? 'Sign In & Sync' : 'Create Free Sync Account'}
@@ -175,6 +178,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
           Local expenses you already added will automatically upload to your account on first sign-in.
         </p>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

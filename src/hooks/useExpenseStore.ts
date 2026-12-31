@@ -200,6 +200,8 @@ export function useExpenseStore() {
 
   const [user, setUser] = useState<User | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const syncInFlightRef = useRef<Promise<void> | null>(null);
+  const realtimeTimerRef = useRef<number | null>(null);
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -302,7 +304,7 @@ export function useExpenseStore() {
             : { ...op.payload, user_id: activeUser.id }
           : undefined;
         if (op.action === 'insert' && stampedPayload) {
-          const { error } = await supabase.from(op.table).insert(stampedPayload);
+          const { error } = await supabase.from(op.table).upsert(stampedPayload, { onConflict: 'id' });
           if (error) throw error;
         } else if (op.action === 'upsert' && stampedPayload) {
           const { error } = await supabase.from(op.table).upsert(stampedPayload);
@@ -314,7 +316,8 @@ export function useExpenseStore() {
           const { error } = await supabase.from(op.table).delete().eq('id', op.matchId);
           if (error) throw error;
         }
-      } catch {
+      } catch (err) {
+        console.warn('Queued sync op deferred:', op.table, op.action, err);
         remaining.push(op);
       }
     }
@@ -329,33 +332,46 @@ export function useExpenseStore() {
         setSyncMessage('Offline mode (cached)');
         return;
       }
-      setSyncing(true);
-      setSyncMessage('Syncing cloud...');
-      try {
-        await flushPendingQueue(activeUser);
+      if (syncInFlightRef.current) {
+        await syncInFlightRef.current;
+      }
 
-        const [
-          { data: profileData },
-          { data: catData },
-          { data: budgetData },
-          { data: expData },
-          { data: recData },
-          { data: grpData },
-          { data: splitData },
-        ] = await Promise.all([
-          supabase.from('profiles').select('*').eq('id', activeUser.id).maybeSingle(),
-          supabase.from('categories').select('*').order('sort_order', { ascending: true }),
-          supabase.from('monthly_budgets').select('*'),
-          supabase.from('expenses').select('*').order('expense_date', { ascending: false }),
-          supabase.from('recurring_expenses').select('*').order('day_of_month', { ascending: true }),
-          supabase.from('split_groups').select('*').order('created_at', { ascending: true }),
-          supabase.from('split_expenses').select('*').order('expense_date', { ascending: false }),
-        ]);
+      const run = (async () => {
+        setSyncing(true);
+        setSyncMessage('Syncing cloud...');
+        try {
+          await flushPendingQueue(activeUser);
 
-        const hasCloudData =
-          (catData && catData.length > 0) ||
-          (expData && expData.length > 0) ||
-          (grpData && grpData.length > 0);
+          const [
+            profileRes,
+            catRes,
+            budgetRes,
+            expRes,
+            recRes,
+            grpRes,
+            splitRes,
+          ] = await Promise.all([
+            supabase.from('profiles').select('*').eq('id', activeUser.id).maybeSingle(),
+            supabase.from('categories').select('*').order('sort_order', { ascending: true }),
+            supabase.from('monthly_budgets').select('*'),
+            supabase.from('expenses').select('*').order('expense_date', { ascending: false }),
+            supabase.from('recurring_expenses').select('*').order('day_of_month', { ascending: true }),
+            supabase.from('split_groups').select('*').order('created_at', { ascending: true }),
+            supabase.from('split_expenses').select('*').order('expense_date', { ascending: false }),
+          ]);
+
+          const profileData = profileRes.error ? null : profileRes.data;
+          const catData = catRes.error ? null : catRes.data;
+          const budgetData = budgetRes.error ? null : budgetRes.data;
+          const expData = expRes.error ? null : expRes.data;
+          const recData = recRes.error ? null : recRes.data;
+          const grpData = grpRes.error ? null : grpRes.data;
+          const splitData = splitRes.error ? null : splitRes.data;
+
+          const hasCloudData =
+            (catData && catData.length > 0) ||
+            (expData && expData.length > 0) ||
+            (grpData && grpData.length > 0);
 
         if (!hasCloudData) {
           const local = loadLocalSnapshot();
@@ -503,76 +519,88 @@ export function useExpenseStore() {
                   sortOrder: c.sort_order ?? 0,
                 }))
               : prev.categories,
-          expenses: (expData ?? []).map((e) => ({
-            id: e.id,
-            amount: Number(e.amount),
-            expenseDate: e.expense_date,
-            categoryId: e.category_id,
-            categoryName: e.category_name,
-            isExtra: Boolean(e.is_extra),
-            paymentMethod: e.payment_method,
-            note: e.note ?? '',
-            tags: e.tags ?? [],
-            receiptPath: e.receipt_path,
-            createdAt: e.created_at,
-          })),
-          budgets: budgetsRecord,
-          recurring: (recData ?? []).map((r) => ({
-            id: r.id,
-            title: r.title,
-            amount: Number(r.amount),
-            categoryName: r.category_name,
-            isExtra: Boolean(r.is_extra),
-            paymentMethod: r.payment_method,
-            dayOfMonth: r.day_of_month,
-            lastGeneratedYm: r.last_generated_ym,
-            isActive: Boolean(r.is_active),
-          })),
-          groups: (grpData ?? []).map((g) => {
-            const isOwner = g.user_id === activeUser.id;
-            const rawMembers = (g.members ?? []) as {
-              id: string;
-              name: string;
-              isSelf: boolean;
-              emoji?: string;
-            }[];
-            const normalizedMembers = isOwner
-              ? rawMembers
-              : rawMembers.map((m) => ({
-                  ...m,
-                  isSelf: m.id === myAccessId,
-                }));
-            return {
-              id: g.id,
-              name: g.name,
-              isDirectPerson: Boolean(g.is_direct_person),
-              groupType: g.group_type ?? (g.is_direct_person ? 'person' : 'trip'),
-              avatarEmoji: g.avatar_emoji,
-              color: g.color,
-              members: normalizedMembers,
-              shareCode: g.share_code ?? null,
-              budgetLimit: g.budget_limit ? Number(g.budget_limit) : null,
-              tripStartDate: g.trip_start_date ?? null,
-              tripEndDate: g.trip_end_date ?? null,
-              ownerUserId: g.user_id,
-              createdAt: g.created_at,
-            };
-          }),
-          splitExpenses: (splitData ?? []).map((se) => ({
-            id: se.id,
-            groupId: se.group_id,
-            title: se.title,
-            amount: Number(se.amount),
-            expenseDate: se.expense_date,
-            categoryName: se.category_name,
-            paidByMemberId: se.paid_by_member_id,
-            splitType: se.split_type,
-            splits: se.splits ?? {},
-            isSettlement: Boolean(se.is_settlement),
-            receiptPath: se.receipt_path,
-            note: se.note ?? '',
-            createdAt: se.created_at,
-          })),
+          expenses:
+            expData !== null
+              ? expData.map((e) => ({
+                  id: e.id,
+                  amount: Number(e.amount),
+                  expenseDate: e.expense_date,
+                  categoryId: e.category_id,
+                  categoryName: e.category_name,
+                  isExtra: Boolean(e.is_extra),
+                  paymentMethod: e.payment_method,
+                  note: e.note ?? '',
+                  tags: e.tags ?? [],
+                  receiptPath: e.receipt_path,
+                  createdAt: e.created_at,
+                }))
+              : prev.expenses,
+          budgets: budgetData !== null ? budgetsRecord : prev.budgets,
+          recurring:
+            recData !== null
+              ? recData.map((r) => ({
+                  id: r.id,
+                  title: r.title,
+                  amount: Number(r.amount),
+                  categoryName: r.category_name,
+                  isExtra: Boolean(r.is_extra),
+                  paymentMethod: r.payment_method,
+                  dayOfMonth: r.day_of_month,
+                  lastGeneratedYm: r.last_generated_ym,
+                  isActive: Boolean(r.is_active),
+                }))
+              : prev.recurring,
+          groups:
+            grpData !== null
+              ? grpData.map((g) => {
+                  const isOwner = g.user_id === activeUser.id;
+                  const rawMembers = (g.members ?? []) as {
+                    id: string;
+                    name: string;
+                    isSelf: boolean;
+                    emoji?: string;
+                  }[];
+                  const normalizedMembers = isOwner
+                    ? rawMembers
+                    : rawMembers.map((m) => ({
+                        ...m,
+                        isSelf: m.id === myAccessId,
+                      }));
+                  return {
+                    id: g.id,
+                    name: g.name,
+                    isDirectPerson: Boolean(g.is_direct_person),
+                    groupType: g.group_type ?? (g.is_direct_person ? 'person' : 'trip'),
+                    avatarEmoji: g.avatar_emoji,
+                    color: g.color,
+                    members: normalizedMembers,
+                    shareCode: g.share_code ?? null,
+                    budgetLimit: g.budget_limit ? Number(g.budget_limit) : null,
+                    tripStartDate: g.trip_start_date ?? null,
+                    tripEndDate: g.trip_end_date ?? null,
+                    ownerUserId: g.user_id,
+                    createdAt: g.created_at,
+                  };
+                })
+              : prev.groups,
+          splitExpenses:
+            splitData !== null
+              ? splitData.map((se) => ({
+                  id: se.id,
+                  groupId: se.group_id,
+                  title: se.title,
+                  amount: Number(se.amount),
+                  expenseDate: se.expense_date,
+                  categoryName: se.category_name,
+                  paidByMemberId: se.paid_by_member_id,
+                  splitType: se.split_type,
+                  splits: se.splits ?? {},
+                  isSettlement: Boolean(se.is_settlement),
+                  receiptPath: se.receipt_path,
+                  note: se.note ?? '',
+                  createdAt: se.created_at,
+                }))
+              : prev.splitExpenses,
           settings: profileData
             ? {
                 ...prev.settings,
@@ -590,53 +618,51 @@ export function useExpenseStore() {
               }
             : prev.settings,
         }));
-        setSyncMessage('Cloud synced');
+        const anyErr = [profileRes.error, catRes.error, budgetRes.error, expRes.error, recRes.error, grpRes.error, splitRes.error].find(Boolean);
+        setSyncMessage(anyErr ? 'Partial sync (local preserved)' : 'Cloud synced');
       } catch (err) {
         console.error(err);
         setSyncMessage('Saved locally (sync pending)');
       } finally {
         setSyncing(false);
+        syncInFlightRef.current = null;
       }
+      })();
+      syncInFlightRef.current = run;
+      await run;
     },
     [flushPendingQueue]
   );
 
-  // Realtime listener for all cloud tables + foreground sync
+  // Debounced Realtime listener for all cloud tables + foreground sync
   useEffect(() => {
     if (!supabase || !user) return;
+    const scheduleRefresh = () => {
+      if (realtimeTimerRef.current) window.clearTimeout(realtimeTimerRef.current);
+      realtimeTimerRef.current = window.setTimeout(() => {
+        void fetchCloudData(user);
+      }, 500);
+    };
     const channel = supabase
       .channel('lekkachara_full_sync')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'split_expenses' }, () => {
-        void fetchCloudData(user);
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'split_groups' }, () => {
-        void fetchCloudData(user);
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, () => {
-        void fetchCloudData(user);
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'monthly_budgets' }, () => {
-        void fetchCloudData(user);
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => {
-        void fetchCloudData(user);
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'recurring_expenses' }, () => {
-        void fetchCloudData(user);
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
-        void fetchCloudData(user);
-      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'split_expenses' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'split_groups' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'monthly_budgets' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'recurring_expenses' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleRefresh)
       .subscribe();
 
     const onVisible = () => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
-        void fetchCloudData(user);
+        scheduleRefresh();
       }
     };
     document.addEventListener('visibilitychange', onVisible);
 
     return () => {
+      if (realtimeTimerRef.current) window.clearTimeout(realtimeTimerRef.current);
       document.removeEventListener('visibilitychange', onVisible);
       void supabase?.removeChannel(channel);
     };
@@ -661,16 +687,26 @@ export function useExpenseStore() {
 
   useEffect(() => {
     if (!supabase) return;
+    let initialDone = false;
     supabase.auth.getSession().then(({ data }) => {
       const u = data.session?.user ?? null;
       setUser(u);
-      if (u) fetchCloudData(u);
+      if (u && !initialDone) {
+        initialDone = true;
+        void fetchCloudData(u);
+      }
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       const u = session?.user ?? null;
       setUser(u);
-      if (u) fetchCloudData(u);
-      else setSyncMessage('Local mode');
+      if (!u) {
+        setSyncMessage('Local mode');
+        return;
+      }
+      if (event === 'TOKEN_REFRESHED') return;
+      if (event === 'INITIAL_SESSION' && initialDone) return;
+      initialDone = true;
+      void fetchCloudData(u);
     });
     return () => sub.subscription.unsubscribe();
   }, [fetchCloudData]);

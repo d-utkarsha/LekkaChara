@@ -379,7 +379,7 @@ export function App() {
             >
               {store.user ? (
                 <>
-                  <Cloud className="w-3.5 h-3.5 text-[#5EA38C]" />
+                  <Cloud className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
                   <span>Synced</span>
                 </>
               ) : (
@@ -431,12 +431,8 @@ export function App() {
           {widgetMode ? (
             <WidgetView
               expenses={store.expenses}
-              categories={store.categories}
               budgetConfig={budgetConfig}
               settings={store.settings}
-              onQuickLog={async (data) => {
-                await store.addExpense(data);
-              }}
               onOpenCustomAdd={() => openNewAdd()}
               onExitWidget={() => {
                 setWidgetMode(false);
