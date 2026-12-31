@@ -77,9 +77,9 @@ export function WidgetView({
 
   const formulas = feedUrl
     ? [
-        { id: 'spent', label: 'Daily Spent Formula', value: `$wg("${feedUrl}", json, ".daily_spent")$` },
-        { id: 'max', label: 'Max Allowed Formula', value: `$wg("${feedUrl}", json, ".max_allowed")$` },
-        { id: 'avg', label: 'Avg Formula', value: `$wg("${feedUrl}", json, ".daily_avg")$` },
+        { id: 'spent', label: 'Daily Spent Formula', value: `$wg("${feedUrl}", json, .daily_spent)$` },
+        { id: 'max', label: 'Max Allowed Formula', value: `$wg("${feedUrl}", json, .max_allowed)$` },
+        { id: 'avg', label: 'Avg Formula', value: `$wg("${feedUrl}", json, .daily_avg)$` },
       ]
     : [];
 
