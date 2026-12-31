@@ -147,19 +147,18 @@ export function computeMonthBudgetStats(
 
   const amountLeft = budgetConfig.budgetAmount - trackedSpent;
   const dailyAverage = daysElapsed > 0 ? trackedSpent / daysElapsed : 0;
-  const maxAllowedPerDay =
-    daysRemaining > 0 ? Math.max(0, amountLeft) / daysRemaining : 0;
-  const initialDailyTarget =
-    budgetConfig.targetDaily ??
-    (daysInMonth > 0 ? budgetConfig.budgetAmount / daysInMonth : 0);
-
   const todaySpent = monthExpenses
     .filter((e) => e.expenseDate === todayISO && (budgetConfig.includeExtra || !e.isExtra))
     .reduce((sum, e) => sum + e.amount, 0);
 
-  // Starting today (before today's entries), total allowance available for each remaining day
+  // Start-of-day per-day allowance; spending today reduces today's remaining Max Allowed 1-to-1
   const todayDailyAllowance =
     daysRemaining > 0 ? Math.max(0, amountLeft + todaySpent) / daysRemaining : 0;
+  const maxAllowedPerDay =
+    daysRemaining > 0 ? Math.max(0, todayDailyAllowance - todaySpent) : 0;
+  const initialDailyTarget =
+    budgetConfig.targetDaily ??
+    (daysInMonth > 0 ? budgetConfig.budgetAmount / daysInMonth : 0);
 
   const byDay = new Map<number, number>();
   for (const e of monthExpenses) {

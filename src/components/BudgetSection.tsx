@@ -222,11 +222,15 @@ export function BudgetSection({
             {formatINR(stats.maxAllowedPerDay, hideAmounts, decimals, sym)}
           </p>
           <p className="text-xs font-medium text-[#256750]/90 dark:text-[#84D1B5]/90 mt-2">
-            Target baseline:{' '}
+            Start-of-day:{' '}
             <strong className="font-num">
-              {formatINR(stats.targetDaily, hideAmounts, decimals, sym)}/day
+              {formatINR(stats.todayDailyAllowance, hideAmounts, decimals, sym)}
             </strong>{' '}
-            • {stats.daysRemaining} day{stats.daysRemaining === 1 ? '' : 's'} left
+            • Goal:{' '}
+            <strong className="font-num">
+              {formatINR(stats.targetDaily, hideAmounts, decimals, sym)}/d
+            </strong>{' '}
+            • {stats.daysRemaining}d left
           </p>
         </div>
 

@@ -100,7 +100,8 @@ describe('Budget & Daily Allowance engine', () => {
     expect(stats.trackedSpent).toBe(300);
     expect(stats.amountLeft).toBe(5900);
     expect(stats.dailyAverage).toBe(10); // 300 / 30
-    expect(stats.maxAllowedPerDay).toBe(2950); // 5900 / 2
+    expect(stats.todayDailyAllowance).toBe(3050); // (5900 + 200) / 2
+    expect(stats.maxAllowedPerDay).toBe(2850); // 3050 - 200 spent today
     expect(stats.todaySpent).toBe(200);
   });
 
@@ -172,6 +173,28 @@ describe('Budget & Daily Allowance engine', () => {
     expect(decStats.maxAllowedPerDay).toBe(6670); // remaining room today
     expect(decStats.todayDailyAllowance).toBe(6820); // start-of-day room today
     expect(decStats.dailyAverage).toBeCloseTo(150 / 31, 4);
+
+    // Mid-month: 10 days left (Dec 22..31), ₹3,000 remaining -> ₹300 morning allowance -> spend ₹100 -> ₹200 left today!
+    const midMonth = computeMonthBudgetStats(
+      [
+        {
+          id: 'm-today',
+          amount: 100,
+          expenseDate: '2026-12-22',
+          categoryName: 'Food',
+          isExtra: false,
+          paymentMethod: 'BHIM UPI',
+          note: 'Lunch',
+          tags: [],
+          createdAt: '2026-12-22T12:00:00Z',
+        },
+      ],
+      '2026-12',
+      { yearMonth: '2026-12', budgetAmount: 3000, targetDaily: 300, includeExtra: false },
+      new Date('2026-12-22T12:00:00')
+    );
+    expect(midMonth.todayDailyAllowance).toBe(300);
+    expect(midMonth.maxAllowedPerDay).toBe(200);
   });
 
   it('formats INR with privacy masking support', () => {
