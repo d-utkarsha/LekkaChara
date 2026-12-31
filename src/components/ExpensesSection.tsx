@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Calendar,
+  ChevronRight,
   ClipboardPaste,
   Edit3,
   Gauge,
@@ -221,9 +222,9 @@ export function ExpensesSection({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-3 gap-3">
           <div className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/85 p-3 sm:p-3.5 border border-[#BCE2D2]/60 dark:border-transparent flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate block">
+            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate block">
               Daily
             </span>
             <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
@@ -231,7 +232,7 @@ export function ExpensesSection({
             </p>
           </div>
           <div className="rounded-2xl bg-[#EFEAFF]/95 dark:bg-[#2B2542]/85 p-3 sm:p-3.5 border border-[#D4C8FA]/60 dark:border-transparent flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
+            <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
               Extra
             </span>
             <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
@@ -239,7 +240,7 @@ export function ExpensesSection({
             </p>
           </div>
           <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/85 p-3 sm:p-3.5 border border-[#C3DCFC]/60 dark:border-transparent flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate block">
+            <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate block">
               Total
             </span>
             <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
@@ -248,51 +249,69 @@ export function ExpensesSection({
           </div>
         </div>
 
-        {/* Short Budget Pace Strip (Max Allowed / Day & Daily Avg) */}
+        {/* Interactive Budget Pace Summary Strip */}
         <button
           type="button"
           onClick={() => {
             playPopTick(settings.soundEffects);
             onJumpToBudget();
           }}
-          className="mt-3 block w-full text-left px-3.5 py-3 rounded-2xl bg-white/85 dark:bg-[#1F2636]/90 border border-black/[0.05] dark:border-white/[0.08] text-xs hover:opacity-95 tactile-press"
+          className="mt-3 block w-full text-left px-3.5 py-3 rounded-2xl bg-white/90 dark:bg-[#1F2636]/95 border border-black/10 dark:border-white/10 shadow-2xs text-xs hover:border-[var(--accent-primary)]/50 transition tactile-press group"
           title="Open Budget details"
         >
-          <div className="grid grid-cols-2 gap-3 items-center">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <Gauge className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
-              <div className="min-w-0 leading-snug">
-                <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#586377] dark:text-[#A6B1C4] whitespace-nowrap">
-                  Max Allowed / Day
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex-1 grid grid-cols-2 gap-3 items-center min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Gauge className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+                <div className="min-w-0 leading-snug">
+                  <span className="block text-xs font-medium text-[#586377] dark:text-[#A6B1C4] truncate">
+                    Max Allowed / Day
+                  </span>
+                  <strong className="font-num text-sm font-bold text-[#256750] dark:text-[#84D1B5] whitespace-nowrap block">
+                    {formatINR(budgetStats.maxAllowedPerDay, hideAmounts, decimals, sym)}
+                  </strong>
+                </div>
+              </div>
+              <div className="min-w-0 text-right leading-snug">
+                <span className="block text-xs font-medium text-[#586377] dark:text-[#A6B1C4] truncate">
+                  Daily Avg ({formatINR(budgetStats.targetDaily, hideAmounts, 0, sym)} goal)
                 </span>
-                <strong className="font-num text-xs sm:text-sm text-[#256750] dark:text-[#84D1B5] whitespace-nowrap block">
-                  {formatINR(budgetStats.maxAllowedPerDay, hideAmounts, decimals, sym)}
+                <strong className="font-num text-sm font-bold text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap block">
+                  {formatINR(budgetStats.dailyAverage, hideAmounts, decimals, sym)}
                 </strong>
               </div>
             </div>
-            <div className="min-w-0 text-right leading-snug">
-              <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#586377] dark:text-[#A6B1C4] whitespace-nowrap">
-                Daily Avg ({formatINR(budgetStats.targetDaily, hideAmounts, 0, sym)} goal)
-              </span>
-              <strong className="font-num text-xs sm:text-sm text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap block">
-                {formatINR(budgetStats.dailyAverage, hideAmounts, decimals, sym)}
-              </strong>
-            </div>
+            <ChevronRight className="w-4 h-4 text-[#586377] dark:text-[#A6B1C4] group-hover:translate-x-0.5 transition shrink-0" />
+          </div>
+
+          <div className="mt-2.5 h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+            <div
+              className="h-full rounded-full transition-all duration-500"
+              style={{
+                width: `${Math.min(100, Math.round(budgetStats.progressPct))}%`,
+                backgroundColor:
+                  budgetStats.progressPct > 100
+                    ? '#E27D9E'
+                    : budgetStats.progressPct > 80
+                    ? '#E5A93C'
+                    : 'var(--accent-primary)',
+              }}
+            />
           </div>
         </button>
 
-        <div className="flex flex-wrap gap-2 mt-4">
+        <div className="flex flex-wrap items-center gap-2.5 mt-4">
           <button
             type="button"
             onClick={() => onOpenAdd()}
-            className="flex-1 min-w-[140px] py-2.5 px-4 rounded-2xl accent-btn text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs tactile-press"
+            className="flex-1 sm:flex-none py-2.5 px-5 rounded-2xl accent-btn text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs tactile-press"
           >
             <Plus className="w-4 h-4" /> Add Expense
           </button>
           <button
             type="button"
             onClick={() => onOpenAdd({ paymentMethod: settings.defaultPaymentMethod })}
-            className="py-2.5 px-4 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold flex items-center gap-1.5 tactile-press"
+            className="py-2.5 px-4 rounded-2xl btn-soft text-xs font-semibold flex items-center gap-1.5 tactile-press"
           >
             <ClipboardPaste className="w-3.5 h-3.5" /> BHIM / UPI Quick Fill
           </button>
@@ -302,29 +321,29 @@ export function ExpensesSection({
       {/* Calendar Heatmap */}
       {showCalendar && (
         <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 sm:p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
-              <span className="font-heading text-sm font-bold text-[#141923] dark:text-white">
+              <h3 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
                 Daily Spend Heatmap (<span className="font-num">{daysInMonth}</span> days)
-              </span>
+              </h3>
               {selectedDay !== null && (
                 <button
                   type="button"
                   onClick={() => setSelectedDay(null)}
-                  className="px-2 py-0.5 rounded-full bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF] text-[11px] font-semibold"
+                  className="px-2.5 py-1 rounded-full btn-soft text-xs font-semibold"
                 >
                   Day <span className="font-num">{selectedDay}</span> ✕
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-2 text-[10px] text-[#586377] dark:text-[#A6B1C4]">
+            <div className="flex items-center gap-2.5 text-xs text-[#586377] dark:text-[#A6B1C4]">
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#5EA38C]" /> Low</span>
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#E5A93C]" /> Warm</span>
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#E27D9E]" /> High</span>
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-semibold text-[#586377] dark:text-[#A6B1C4] mb-1.5">
+          <div className="grid grid-cols-7 gap-1.5 text-center text-xs font-semibold text-[#586377] dark:text-[#A6B1C4] mb-1.5">
             {weekdayLabels.map((d) => (
               <div key={d}>{d}</div>
             ))}
@@ -354,13 +373,13 @@ export function ExpensesSection({
                     playPopTick(settings.soundEffects);
                     setSelectedDay(isSelected ? null : day);
                   }}
-                  className={`rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center transition ${tone} ${
+                  className={`rounded-2xl py-2 px-1 flex flex-col items-center justify-center gap-0.5 transition ${tone} ${
                     isSelected ? 'ring-2 ring-[#5EA38C] scale-105' : 'hover:opacity-85'
                   }`}
                 >
-                  <span className="font-num text-[11px] font-semibold">{day}</span>
-                  <span className="font-num text-[9px] tabular-nums truncate max-w-full">
-                    {amt > 0 ? (hideAmounts ? '••' : `${sym}${Math.round(amt)}`) : '·'}
+                  <span className="font-num text-[10px] font-medium opacity-75 leading-none">{day}</span>
+                  <span className="font-num text-xs font-bold tabular-nums leading-tight truncate max-w-full">
+                    {hideAmounts ? '••' : `${sym}${amt > 0 ? Math.round(amt) : 0}`}
                   </span>
                 </button>
               );
@@ -441,13 +460,13 @@ export function ExpensesSection({
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {groupedByDate.map((group) => (
             <div
               key={group.date}
-              className="rounded-3xl bg-white dark:bg-[#161B26] p-4 shadow-xs border border-black/[0.06] dark:border-white/[0.08] animate-card-in"
+              className="rounded-3xl bg-white dark:bg-[#161B26] px-4 py-3 shadow-xs border border-black/[0.06] dark:border-white/[0.08] animate-card-in"
             >
-              <div className="flex items-center justify-between pb-2.5 mb-2 border-b border-black/5 dark:border-white/5">
+              <div className="flex items-center justify-between pb-1.5 mb-1 border-b border-black/5 dark:border-white/5">
                 <span className="text-xs font-semibold text-[#586377] dark:text-[#A6B1C4]">
                   {formatGroupHeading(group.date)}
                 </span>
@@ -459,37 +478,51 @@ export function ExpensesSection({
               <div className="divide-y divide-black/5 dark:divide-white/5">
                 {group.items.map((item) => {
                   const { icon, style } = catStyleFor(item.categoryName);
+                  const isImported =
+                    item.tags.includes('imported-excel') || /\(imported\)$/i.test(item.note);
+                  const cleanTitle =
+                    item.note &&
+                    !/^[A-Za-z]+\s+(Day\s+\d+|Extra Expenses)\s*\(Imported\)$/i.test(item.note)
+                      ? item.note
+                      : item.categoryName;
                   return (
                     <div
                       key={item.id}
-                      className={`${settings.compactList ? 'py-1.5' : 'py-2.5'} flex items-center justify-between gap-3`}
+                      className={`${settings.compactList ? 'py-1.5' : 'py-2'} flex items-center justify-between gap-3`}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <div
-                          className={`${settings.compactList ? 'w-8 h-8 text-sm' : 'w-10 h-10 text-base'} rounded-2xl shrink-0 flex items-center justify-center ${style.bg} ${style.darkBg}`}
+                          className={`${settings.compactList ? 'w-8 h-8 text-sm' : 'w-9 h-9 text-base'} rounded-2xl shrink-0 flex items-center justify-center ${style.bg} ${style.darkBg}`}
                         >
                           {icon}
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <span className="text-sm font-semibold text-[#141923] dark:text-white truncate">
-                              {item.note || item.categoryName}
+                              {cleanTitle}
                             </span>
+                            {isImported && (
+                              <span className="px-1.5 py-0.5 rounded-md text-xs font-medium bg-[#F5F7FC] dark:bg-[#1F2636] text-[#586377] dark:text-[#A6B1C4]">
+                                Imported
+                              </span>
+                            )}
                             {item.isExtra && (
-                              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF]">
+                              <span className="px-1.5 py-0.5 rounded-md text-xs font-semibold bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF]">
                                 Extra
                               </span>
                             )}
                           </div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#586377] dark:text-[#A6B1C4]">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#586377] dark:text-[#A6B1C4]">
                             <span>{item.categoryName}</span>
                             <span>•</span>
                             <span>{item.paymentMethod}</span>
-                            {item.tags.map((t) => (
-                              <span key={t} style={{ color: 'var(--accent-primary)' }}>
-                                #{t}
-                              </span>
-                            ))}
+                            {item.tags
+                              .filter((t) => t !== 'imported-excel')
+                              .map((t) => (
+                                <span key={t} style={{ color: 'var(--accent-primary)' }}>
+                                  #{t}
+                                </span>
+                              ))}
                           </div>
                         </div>
                       </div>

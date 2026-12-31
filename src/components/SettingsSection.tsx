@@ -12,6 +12,7 @@ import {
   Palette,
   Plus,
   RefreshCw,
+  RotateCcw,
   Sliders,
   Smartphone,
   Trash2,
@@ -167,9 +168,9 @@ export function SettingsSection({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+                <h2 className="font-heading text-sm font-bold text-[#171C26] dark:text-white">
                   {user ? 'Cloud Sync Active' : 'Local Mode (Sign in to Sync)'}
-                </h3>
+                </h2>
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                     isOnline
@@ -222,14 +223,14 @@ export function SettingsSection({
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
         <div className="flex items-center gap-2">
           <Sliders className="w-4 h-4 text-[#5EA38C]" />
-          <h3 className="font-heading text-base font-bold text-[#141923] dark:text-white">
+          <h2 className="font-heading text-base font-bold text-[#141923] dark:text-white">
             Profile, Budget Defaults & Format
-          </h3>
+          </h2>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-[#647084] mb-1">
               Your Display Name
             </label>
             <input
@@ -241,7 +242,7 @@ export function SettingsSection({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+            <label className="block text-xs font-semibold text-[#647084] mb-1">
               Default Landing Tab
             </label>
             <select
@@ -262,7 +263,7 @@ export function SettingsSection({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+            <label className="block text-xs font-semibold text-[#647084] mb-1">
               Default Daily Target ({curSymbol}/day) ↔ Monthly Sync
             </label>
             <input
@@ -279,13 +280,13 @@ export function SettingsSection({
               }}
               className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-bold font-num outline-none"
             />
-            <p className="text-[10px] text-[#647084] dark:text-[#9AA5B8] mt-1">
+            <p className="text-xs text-[#647084] dark:text-[#9AA5B8] mt-1">
               {baselineDays}-day month auto-fits to {formatINR(syncBudgetFromDaily(settings.defaultDailyTarget, baseYear, baseMonth0), false, 0, curSymbol)}
             </p>
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+            <label className="block text-xs font-semibold text-[#647084] mb-1">
               Default Monthly Budget ({curSymbol}) ↔ Daily Sync
             </label>
             <input
@@ -302,13 +303,13 @@ export function SettingsSection({
               }}
               className="w-full px-3.5 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-bold font-num outline-none"
             />
-            <p className="text-[10px] text-[#647084] dark:text-[#9AA5B8] mt-1">
+            <p className="text-xs text-[#647084] dark:text-[#9AA5B8] mt-1">
               Equals {formatINR(syncDailyFromBudget(settings.defaultMonthlyBudget, baseYear, baseMonth0), false, 0, curSymbol)}/day target
             </p>
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+            <label className="block text-xs font-semibold text-[#647084] mb-1">
               Currency Symbol
             </label>
             <select
@@ -327,7 +328,7 @@ export function SettingsSection({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+            <label className="block text-xs font-semibold text-[#647084] mb-1">
               Default Payment Mode
             </label>
             <select
@@ -346,7 +347,7 @@ export function SettingsSection({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+            <label className="block text-xs font-semibold text-[#647084] mb-1">
               Budget Warning Alert At
             </label>
             <select
@@ -365,7 +366,7 @@ export function SettingsSection({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+            <label className="block text-xs font-semibold text-[#647084] mb-1">
               Calendar Week Starts On
             </label>
             <select
@@ -380,8 +381,8 @@ export function SettingsSection({
             </select>
           </div>
 
-          <div className="sm:col-span-2">
-            <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+          <div>
+            <label className="block text-xs font-semibold text-[#647084] mb-1">
               Date Display Format
             </label>
             <select
@@ -400,41 +401,37 @@ export function SettingsSection({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
-            <span className="text-xs font-medium">Show Decimals (.00)</span>
+          <label className="flex items-center gap-3 px-3.5 py-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
             <input
               type="checkbox"
               checked={settings.showDecimals}
               onChange={(e) => void onUpdateSettings({ showDecimals: e.target.checked })}
-              className="accent-[var(--accent-primary)] w-4 h-4"
+              className="accent-[var(--accent-primary)] w-4 h-4 shrink-0"
             />
+            <span className="text-xs font-medium">Show Decimals (.00)</span>
           </label>
 
-          <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
-            <span className="text-xs font-medium">Compact Expense Rows</span>
+          <label className="flex items-center gap-3 px-3.5 py-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
             <input
               type="checkbox"
               checked={settings.compactList}
               onChange={(e) => void onUpdateSettings({ compactList: e.target.checked })}
-              className="accent-[var(--accent-primary)] w-4 h-4"
+              className="accent-[var(--accent-primary)] w-4 h-4 shrink-0"
             />
+            <span className="text-xs font-medium">Compact Expense Rows</span>
           </label>
 
-          <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
-            <span className="text-xs font-medium">Quick-Add Default to &quot;Extra&quot;</span>
+          <label className="flex items-center gap-3 px-3.5 py-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
             <input
               type="checkbox"
               checked={settings.quickAddDefaultExtra}
               onChange={(e) => void onUpdateSettings({ quickAddDefaultExtra: e.target.checked })}
-              className="accent-[var(--accent-primary)] w-4 h-4"
+              className="accent-[var(--accent-primary)] w-4 h-4 shrink-0"
             />
+            <span className="text-xs font-medium">Quick-Add Default to &quot;Extra&quot;</span>
           </label>
 
-          <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
-            <span className="text-xs font-medium flex items-center gap-1.5">
-              <Volume2 className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-              Sound Chimes & Haptics
-            </span>
+          <label className="flex items-center gap-3 px-3.5 py-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
             <input
               type="checkbox"
               checked={settings.soundEffects}
@@ -442,8 +439,12 @@ export function SettingsSection({
                 playPopTick(e.target.checked);
                 void onUpdateSettings({ soundEffects: e.target.checked });
               }}
-              className="accent-[var(--accent-primary)] w-4 h-4"
+              className="accent-[var(--accent-primary)] w-4 h-4 shrink-0"
             />
+            <span className="text-xs font-medium flex items-center gap-1.5">
+              <Volume2 className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+              Sound Chimes & Haptics
+            </span>
           </label>
         </div>
       </div>
@@ -452,9 +453,9 @@ export function SettingsSection({
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
         <div className="flex items-center gap-2">
           <Lock className="w-4 h-4 text-[#9B89D9]" />
-          <h3 className="font-heading text-base font-bold text-[#141923] dark:text-white">
+          <h2 className="font-heading text-base font-bold text-[#141923] dark:text-white">
             Theme, Colour Palette, Privacy & PIN
-          </h3>
+          </h2>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
@@ -508,7 +509,13 @@ export function SettingsSection({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
+          <label className="flex items-center gap-3 px-3.5 py-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={settings.hideAmounts}
+              onChange={(e) => void onUpdateSettings({ hideAmounts: e.target.checked })}
+              className="accent-[var(--accent-primary)] w-4 h-4 shrink-0"
+            />
             <div className="flex items-center gap-2 text-xs font-medium">
               {settings.hideAmounts ? (
                 <EyeOff className="w-4 h-4 text-[var(--accent-primary)]" />
@@ -517,34 +524,28 @@ export function SettingsSection({
               )}
               <span>Hide {curSymbol} Amounts Now</span>
             </div>
-            <input
-              type="checkbox"
-              checked={settings.hideAmounts}
-              onChange={(e) => void onUpdateSettings({ hideAmounts: e.target.checked })}
-              className="accent-[var(--accent-primary)] w-4 h-4"
-            />
           </label>
 
-          <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
-            <span className="text-xs font-medium">Auto-Hide Amounts on Launch</span>
+          <label className="flex items-center gap-3 px-3.5 py-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
             <input
               type="checkbox"
               checked={settings.autoHideOnLaunch}
               onChange={(e) => void onUpdateSettings({ autoHideOnLaunch: e.target.checked })}
-              className="accent-[var(--accent-primary)] w-4 h-4"
+              className="accent-[var(--accent-primary)] w-4 h-4 shrink-0"
             />
+            <span className="text-xs font-medium">Auto-Hide Amounts on Launch</span>
           </label>
         </div>
 
         {settings.pinHash ? (
-          <div className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B]">
+          <div className="flex flex-wrap items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B]">
             <span className="text-xs font-semibold text-[#2D755C] dark:text-[#84D1B5]">
               4-Digit PIN Lock Enabled
             </span>
             <button
               type="button"
               onClick={() => void onUpdateSettings({ pinHash: null })}
-              className="text-xs font-semibold text-rose-500"
+              className="px-2.5 py-1 rounded-xl bg-white/85 dark:bg-[#161B26] text-xs font-semibold text-rose-500"
             >
               Remove PIN
             </button>
@@ -586,9 +587,9 @@ export function SettingsSection({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Palette className="w-4 h-4 text-[#F4976C]" />
-            <h3 className="font-heading text-base font-bold text-[#141923] dark:text-white">
+            <h2 className="font-heading text-base font-bold text-[#141923] dark:text-white">
               Custom Category Studio
-            </h3>
+            </h2>
           </div>
           {editingCatId && (
             <button
@@ -629,14 +630,16 @@ export function SettingsSection({
             </button>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             {CATEGORY_EMOJIS.map((em) => (
               <button
                 key={em}
                 type="button"
                 onClick={() => setCatEmoji(em)}
-                className={`w-8 h-8 rounded-xl text-base flex items-center justify-center ${
-                  catEmoji === em ? 'bg-white dark:bg-[#161B26] ring-2 ring-[#5EA38C]' : ''
+                className={`w-10 h-10 rounded-2xl text-lg flex items-center justify-center transition ${
+                  catEmoji === em
+                    ? 'bg-white dark:bg-[#161B26] ring-2 ring-[#5EA38C]'
+                    : 'bg-white/60 dark:bg-[#161B26]/50 hover:bg-white dark:hover:bg-[#161B26]'
                 }`}
               >
                 {em}
@@ -644,15 +647,16 @@ export function SettingsSection({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap gap-2.5">
               {(Object.keys(PASTEL_STYLES) as PastelColorKey[]).map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => setCatColor(c)}
-                  className={`w-6 h-6 rounded-full ${PASTEL_STYLES[c].dot} ${
-                    catColor === c ? 'ring-2 ring-offset-1 ring-[#171C26] dark:ring-white' : ''
+                  aria-label={`Category colour ${c}`}
+                  className={`w-8 h-8 rounded-full ${PASTEL_STYLES[c].dot} ${
+                    catColor === c ? 'ring-2 ring-offset-2 ring-[#171C26] dark:ring-white' : ''
                   }`}
                 />
               ))}
@@ -712,21 +716,21 @@ export function SettingsSection({
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-3">
         <div className="flex items-center gap-2">
           <Database className="w-4 h-4 text-[#6E9FE0]" />
-          <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+          <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
             Backup, Restore & Reset
-          </h3>
+          </h2>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <button
             type="button"
             onClick={onExportBackup}
-            className="py-2.5 px-3 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold flex items-center justify-center gap-1.5"
+            className="py-2.5 px-3 btn-ghost border border-black/8 dark:border-white/10 text-xs flex items-center justify-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" /> Backup JSON
           </button>
 
-          <label className="py-2.5 px-3 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B] text-[#2D755C] dark:text-[#84D1B5] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
+          <label className="py-2.5 px-3 btn-ghost border border-black/8 dark:border-white/10 text-xs flex items-center justify-center gap-1.5 cursor-pointer">
             <Upload className="w-3.5 h-3.5" /> Restore JSON
             <input type="file" accept=".json" onChange={handleRestoreFile} className="hidden" />
           </label>
@@ -735,9 +739,9 @@ export function SettingsSection({
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="py-2.5 px-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-500 text-xs font-semibold"
+              className="py-2.5 px-3 btn-danger text-xs flex items-center justify-center gap-1.5"
             >
-              Reset Local Cache
+              <RotateCcw className="w-3.5 h-3.5" /> Reset Local Cache
             </button>
           ) : (
             <button
@@ -747,9 +751,9 @@ export function SettingsSection({
                 setConfirmReset(false);
                 setBackupStatus('Local data reset cleanly.');
               }}
-              className="py-2.5 px-3 rounded-2xl bg-rose-600 text-white text-xs font-semibold"
+              className="py-2.5 px-3 rounded-2xl bg-rose-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
             >
-              Confirm Reset?
+              <RotateCcw className="w-3.5 h-3.5" /> Confirm Reset?
             </button>
           )}
         </div>
@@ -763,14 +767,14 @@ export function SettingsSection({
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-2">
         <div className="flex items-center gap-2">
           <Smartphone className="w-4 h-4 text-[#6E9FE0]" />
-          <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+          <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
             Use Anywhere on Mobile & PC
-          </h3>
+          </h2>
         </div>
         <p className="text-xs text-[#647084] dark:text-[#9AA5B8] leading-relaxed">
           • Works offline on any network—edits queue automatically and sync to cloud once reconnected.
           <br />• <strong>BHIM / UPI Quick-Link</strong>: Open{' '}
-          <code className="px-1.5 py-0.5 rounded bg-[#F5F7FC] dark:bg-[#1F2636] text-[11px]">
+          <code className="px-1.5 py-0.5 rounded bg-[#F5F7FC] dark:bg-[#1F2636] text-xs">
             ?add=1&amp;amount=240&amp;note=Zomato&amp;method=BHIM%20UPI
           </code>{' '}
           from Android MacroDroid/Shortcuts to pre-fill an entry in 1 tap.

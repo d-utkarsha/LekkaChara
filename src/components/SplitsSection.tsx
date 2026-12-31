@@ -571,96 +571,107 @@ export function SplitsSection({
 
   return (
     <div className="space-y-4">
-      {/* Action Buttons Row */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          onClick={() => openNewGroupModal(categoryTab)}
-          className="py-2.5 px-3 rounded-2xl accent-btn text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs tactile-press"
-        >
-          <UserPlus className="w-3.5 h-3.5 shrink-0" />
-          <span>
-            {categoryTab === 'person'
-              ? 'New 1-on-1'
-              : categoryTab === 'trip'
-              ? 'New Trip'
-              : 'New Group'}
-          </span>
-        </button>
+      {/* Compact Header + Action Bar + 3-Category Segmented Control */}
+      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div>
+            <p className="type-eyebrow" style={{ color: 'var(--accent-primary)' }}>
+              Shared Ledgers
+            </p>
+            <h2 className="font-heading text-base font-bold text-[#141923] dark:text-white">
+              People, Trips &amp; Groups
+            </h2>
+          </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            playModalOpenChime(settings.soundEffects);
-            setJoinOpen(true);
-          }}
-          className="py-2.5 px-3 rounded-2xl bg-white dark:bg-[#161B26] text-[#141923] dark:text-white text-xs font-semibold flex items-center justify-center gap-1.5 border border-black/10 dark:border-white/10 tactile-press"
-        >
-          <Link2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
-          <span>Join by Code</span>
-        </button>
-      </div>
-
-      {/* 3-Category Selector: 1-on-1 | Trips | Groups */}
-      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-white dark:bg-[#161B26] border border-black/[0.06] dark:border-white/[0.08]">
-        {(
-          [
-            { id: 'person', label: '🧑 1-on-1', count: categoryCounts.person },
-            { id: 'trip', label: '✈️ Trips', count: categoryCounts.trip },
-            { id: 'group', label: '🏠 Groups', count: categoryCounts.group },
-          ] as const
-        ).map((cat) => {
-          const active = categoryTab === cat.id;
-          return (
+          <div className="flex items-center gap-2">
             <button
-              key={cat.id}
               type="button"
               onClick={() => {
-                playPopTick(settings.soundEffects);
-                setCategoryTab(cat.id);
-                setCatFilter('All');
-                setMemberFilter('All');
+                playModalOpenChime(settings.soundEffects);
+                setJoinOpen(true);
               }}
-              className={`py-2 px-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 tactile-press ${
-                active ? 'accent-btn shadow-2xs' : 'text-[#586377] dark:text-[#A6B1C4]'
-              }`}
+              className="py-2 px-3 btn-ghost border border-black/8 dark:border-white/10 text-xs flex items-center gap-1.5 tactile-press"
             >
-              <span className="truncate">{cat.label}</span>
-              <span className="font-num text-[10px] opacity-80">({cat.count})</span>
+              <Link2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+              <span>Join</span>
             </button>
-          );
-        })}
-      </div>
+            <button
+              type="button"
+              onClick={() => openNewGroupModal(categoryTab)}
+              className="py-2 px-3.5 accent-btn rounded-2xl text-xs font-semibold flex items-center gap-1.5 shadow-xs tactile-press"
+            >
+              <UserPlus className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {categoryTab === 'person'
+                  ? 'New 1-on-1'
+                  : categoryTab === 'trip'
+                  ? 'New Trip'
+                  : 'New Group'}
+              </span>
+            </button>
+          </div>
+        </div>
 
-      {/* Clean Wrapping Member / Trip / Group Chips (no horizontal cutoff!) */}
-      {categoryGroups.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          {categoryGroups.map((g) => {
-            const isActive = activeGroup?.id === g.id;
-            const style = PASTEL_STYLES[g.color] ?? PASTEL_STYLES.lavender;
+        {/* 3-Category Selector: 1-on-1 | Trips | Groups */}
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
+          {(
+            [
+              { id: 'person', label: '🧑 1-on-1', count: categoryCounts.person },
+              { id: 'trip', label: '✈️ Trips', count: categoryCounts.trip },
+              { id: 'group', label: '🏠 Groups', count: categoryCounts.group },
+            ] as const
+          ).map((cat) => {
+            const active = categoryTab === cat.id;
             return (
               <button
-                key={g.id}
+                key={cat.id}
                 type="button"
                 onClick={() => {
                   playPopTick(settings.soundEffects);
-                  setActiveGroupId(g.id);
+                  setCategoryTab(cat.id);
                   setCatFilter('All');
                   setMemberFilter('All');
                 }}
-                className={`px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-1.5 tactile-press max-w-full ${
-                  isActive
-                    ? `${style.bg} ${style.darkBg} ${style.text} ${style.darkText} ring-2 ring-[var(--accent-primary)]`
-                    : 'bg-white dark:bg-[#161B26] text-[#647084] dark:text-[#9AA5B8] border border-black/5 dark:border-white/5'
+                className={`py-2 px-2 rounded-xl font-label text-xs font-semibold flex items-center justify-center gap-1 tactile-press ${
+                  active ? 'accent-btn shadow-2xs' : 'text-[#586377] dark:text-[#A6B1C4]'
                 }`}
               >
-                <span className="text-base shrink-0">{g.avatarEmoji}</span>
-                <span className="truncate">{g.name}</span>
+                <span className="truncate">{cat.label}</span>
+                <span className="font-num text-xs opacity-80">({cat.count})</span>
               </button>
             );
           })}
         </div>
-      )}
+
+        {/* Clean Wrapping Member / Trip / Group Chips */}
+        {categoryGroups.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            {categoryGroups.map((g) => {
+              const isActive = activeGroup?.id === g.id;
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => {
+                    playPopTick(settings.soundEffects);
+                    setActiveGroupId(g.id);
+                    setCatFilter('All');
+                    setMemberFilter('All');
+                  }}
+                  className={`px-3 py-1.5 rounded-xl font-label text-xs font-semibold flex items-center gap-1.5 tactile-press max-w-full ${
+                    isActive
+                      ? 'btn-soft ring-1 ring-[var(--accent-primary)]/40'
+                      : 'btn-ghost'
+                  }`}
+                >
+                  <span className="text-base shrink-0">{g.avatarEmoji}</span>
+                  <span className="truncate">{g.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* Empty State for Selected Category */}
       {!activeGroup && (
@@ -754,11 +765,11 @@ export function SplitsSection({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={handleCopyInviteLink}
-                  className="px-2.5 py-1.5 rounded-xl bg-white/90 dark:bg-[#1F2636] text-[11px] font-semibold text-[#2E64AD] dark:text-[#8FC0FF] flex items-center gap-1 shadow-xs"
+                  className="min-h-10 px-3 py-2 btn-ghost text-xs flex items-center gap-1.5 shadow-xs"
                   title={isSignedIn ? 'Copy live invite link' : 'Sign in to share live'}
                 >
                   {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
@@ -767,16 +778,18 @@ export function SplitsSection({
                 <button
                   type="button"
                   onClick={() => openEditGroupModal(activeGroup)}
-                  className="p-2 rounded-xl text-[#647084] hover:bg-black/5 dark:hover:bg-white/10"
+                  className="min-w-10 min-h-10 p-2.5 btn-ghost flex items-center justify-center"
                   title="Edit trip or group"
+                  aria-label="Edit trip or group"
                 >
                   <Edit3 className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => onDeleteGroup(activeGroup.id)}
-                  className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                  className="min-w-10 min-h-10 p-2.5 btn-danger flex items-center justify-center"
                   title="Delete trip or group"
+                  aria-label="Delete trip or group"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -868,7 +881,7 @@ export function SplitsSection({
             <div className="space-y-4">
               {summary.settlements.length > 0 && (
                 <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 shadow-xs border border-black/5 dark:border-white/5 space-y-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#647084] dark:text-[#9AA5B8]">
+                  <h3 className="text-xs font-semibold text-[#586377] dark:text-[#A6B1C4]">
                     Pending Settlements
                   </h3>
                   {summary.settlements.map((s) => (
@@ -887,9 +900,9 @@ export function SplitsSection({
                       <button
                         type="button"
                         onClick={() => handleSettle(s.fromId, s.toId, s.amount, s.fromName, s.toName)}
-                        className="px-2.5 py-1 rounded-xl bg-white dark:bg-[#161B26] text-[#2D755C] dark:text-[#84D1B5] font-semibold flex items-center gap-1 shadow-xs"
+                        className="px-2.5 py-1.5 btn-soft text-xs font-semibold flex items-center gap-1 shadow-xs"
                       >
-                        <CheckCircle2 className="w-3 h-3" /> Settle
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Settle
                       </button>
                     </div>
                   ))}
@@ -898,7 +911,7 @@ export function SplitsSection({
 
               <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 sm:p-5 shadow-xs border border-black/5 dark:border-white/5">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#647084] dark:text-[#9AA5B8]">
+                  <h3 className="text-xs font-semibold text-[#586377] dark:text-[#A6B1C4]">
                     {activeGroup.name} Bills ({filteredExpenses.length})
                   </h3>
                   <div className="flex gap-1.5">
@@ -952,7 +965,7 @@ export function SplitsSection({
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1 shrink-0">
+                          <div className="flex items-center gap-2 shrink-0">
                             <span className="text-sm font-bold tabular-nums text-[#171C26] dark:text-white mr-1">
                               {formatINR(exp.amount, hideAmounts, decimals, curSymbol)}
                             </span>
@@ -960,19 +973,21 @@ export function SplitsSection({
                               <button
                                 type="button"
                                 onClick={() => openEditExpense(exp)}
-                                className="p-1.5 rounded-xl text-[#647084] hover:bg-black/5 dark:hover:bg-white/10"
+                                className="min-w-10 min-h-10 p-2.5 btn-ghost flex items-center justify-center"
                                 title="Edit split"
+                                aria-label="Edit split"
                               >
-                                <Edit3 className="w-3.5 h-3.5" />
+                                <Edit3 className="w-4 h-4" />
                               </button>
                             )}
                             <button
                               type="button"
                               onClick={() => onDeleteSplitExpense(exp.id)}
-                              className="p-1.5 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                              className="min-w-10 min-h-10 p-2.5 btn-danger flex items-center justify-center"
                               title="Delete split"
+                              aria-label="Delete split"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
                         </div>
@@ -1227,46 +1242,33 @@ export function SplitsSection({
         <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 sm:p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="type-eyebrow text-[10px]" style={{ color: 'var(--accent-primary)' }}>
+              <p className="type-eyebrow" style={{ color: 'var(--accent-primary)' }}>
                 Overall Pay &amp; Receive
               </p>
-              <h3 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
+              <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
                 Balance Across Splits
-              </h3>
+              </h2>
             </div>
 
-            <div className="flex flex-wrap gap-1 p-1 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
-              {(
-                [
-                  { id: 'all', label: 'All' },
-                  { id: 'person', label: '🧑 1-on-1' },
-                  { id: 'trip', label: '✈️ Trips' },
-                  { id: 'group', label: '🏠 Groups' },
-                ] as const
-              ).map((tab) => {
-                const active = scopeFilter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      playPopTick(settings.soundEffects);
-                      setScopeFilter(tab.id);
-                    }}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold tactile-press ${
-                      active ? 'accent-btn shadow-2xs' : 'text-[#586377] dark:text-[#A6B1C4]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+            <select
+              aria-label="Filter balance scope"
+              value={scopeFilter}
+              onChange={(e) => {
+                playPopTick(settings.soundEffects);
+                setScopeFilter(e.target.value as SplitScopeFilter);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-semibold text-[#141923] dark:text-white outline-none"
+            >
+              <option value="all">Scope: All Workspaces</option>
+              <option value="person">Scope: 1-on-1 Only</option>
+              <option value="trip">Scope: Trips Only</option>
+              <option value="group">Scope: Groups Only</option>
+            </select>
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
             <div className="rounded-2xl bg-[#E6F4EE]/90 dark:bg-[#1E332B]/85 p-3 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[9.5px] sm:text-[10px] text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
+              <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
                 Receive
               </span>
               <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#256750] dark:text-[#84D1B5] mt-2">
@@ -1275,7 +1277,7 @@ export function SplitsSection({
             </div>
 
             <div className="rounded-2xl bg-[#FFEAF1]/90 dark:bg-[#3B222C]/85 p-3 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[9.5px] sm:text-[10px] text-[#A8385E] dark:text-[#FF9EBF] whitespace-nowrap truncate">
+              <span className="type-eyebrow text-[#A8385E] dark:text-[#FF9EBF] whitespace-nowrap truncate">
                 To Pay
               </span>
               <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#A8385E] dark:text-[#FF9EBF] mt-2">
@@ -1284,7 +1286,7 @@ export function SplitsSection({
             </div>
 
             <div className="rounded-2xl bg-[#E8F2FF]/90 dark:bg-[#1E2E45]/85 p-3 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[9.5px] sm:text-[10px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
+              <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
                 Net
               </span>
               <p
@@ -1307,7 +1309,7 @@ export function SplitsSection({
               No workspaces in this filter yet.
             </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+            <div className="space-y-2 pt-0.5">
               {overallPortfolio.scoped.map(({ group: g, selfNet }) => (
                 <button
                   key={g.id}
@@ -1319,23 +1321,23 @@ export function SplitsSection({
                     setCatFilter('All');
                     setMemberFilter('All');
                   }}
-                  className={`px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-left text-xs border transition tactile-press ${
+                  className={`w-full px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-left text-xs border transition tactile-press ${
                     activeGroup?.id === g.id
-                      ? 'accent-soft-pill border-[var(--accent-primary)]/40'
-                      : 'bg-[#F5F7FC] dark:bg-[#1F2636] border-transparent text-[#141923] dark:text-white'
+                      ? 'btn-soft border-[var(--accent-primary)]/40'
+                      : 'btn-ghost border-transparent'
                   }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <span className="text-base shrink-0">{g.avatarEmoji}</span>
                     <div className="min-w-0">
                       <span className="font-semibold block truncate">{g.name}</span>
-                      <span className="text-[10px] opacity-70 capitalize">
+                      <span className="text-xs opacity-70 capitalize">
                         {g.groupType === 'person' ? '1-on-1' : g.groupType}
                       </span>
                     </div>
                   </div>
                   <span
-                    className={`font-num text-[11px] font-bold whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full ${
+                    className={`font-num text-xs font-bold whitespace-nowrap shrink-0 px-2.5 py-1 rounded-full ${
                       selfNet > 0.01
                         ? 'bg-[#E6F4EE] text-[#256750] dark:bg-[#1E332B] dark:text-[#84D1B5]'
                         : selfNet < -0.01

@@ -160,9 +160,7 @@ export function parseWorkbookArrayBuffer(
             categoryName: isExtraRow ? 'Extra' : 'Daily Track',
             isExtra: isExtraRow,
             paymentMethod: 'UPI',
-            note: isExtraRow
-              ? `${mc.monthName} Extra Expenses (Imported)`
-              : `${mc.monthName} Day ${dayNum} (Imported)`,
+            note: isExtraRow ? `${mc.monthName} Extra Expenses` : 'Daily Log',
             tags: ['imported-excel'],
           });
         }

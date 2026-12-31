@@ -231,20 +231,20 @@ export function BudgetSection({
         </div>
 
         <div className="rounded-3xl bg-gradient-to-br from-[#E8F2FF] via-[#F2F6FF] to-[#EFEAFF] dark:from-[#1A263A] dark:via-[#1D243A] dark:to-[#241E38] p-5 sm:p-6 shadow-sm border-2 border-[#6E9FE0]/35 dark:border-[#8FC0FF]/25 flex flex-col justify-between min-w-0 tactile-press">
-          <div className="flex items-center justify-between gap-2">
-            <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] truncate">
-              Actual Daily Average
-            </span>
-            <span
-              className={`px-2 py-0.5 rounded-full font-label text-[10px] font-bold shrink-0 ${
-                stats.dailyAverage <= stats.targetDaily + 0.01
-                  ? 'bg-[#E6F4EE] text-[#256750] dark:bg-[#1E332B] dark:text-[#84D1B5]'
-                  : 'bg-[#FFEAF1] text-[#A8385E] dark:bg-[#3B222C] dark:text-[#FF9EBF]'
-              }`}
-            >
-              {stats.dailyAverage <= stats.targetDaily + 0.01 ? 'On Target' : 'Above Pace'}
-            </span>
-          </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] truncate">
+                Actual Daily Average
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full font-label text-xs font-bold shrink-0 ${
+                  stats.dailyAverage <= stats.targetDaily + 0.01
+                    ? 'bg-[#E6F4EE] text-[#256750] dark:bg-[#1E332B] dark:text-[#84D1B5]'
+                    : 'bg-[#FFEAF1] text-[#A8385E] dark:bg-[#3B222C] dark:text-[#FF9EBF]'
+                }`}
+              >
+                {stats.dailyAverage <= stats.targetDaily + 0.01 ? 'On Target' : 'Above Pace'}
+              </span>
+            </div>
           <p className="font-num text-[clamp(1.65rem,5vw,2.25rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2.5">
             {formatINR(stats.dailyAverage, hideAmounts, decimals, sym)}
           </p>
@@ -297,7 +297,7 @@ export function BudgetSection({
               <span className="font-num text-lg font-bold tabular-nums text-[#141923] dark:text-white">
                 {Math.round(stats.progressPct)}%
               </span>
-              <span className="text-[10px] text-[#586377] dark:text-[#A6B1C4]">used</span>
+              <span className="text-xs text-[#586377] dark:text-[#A6B1C4]">used</span>
             </div>
           </div>
 
@@ -325,12 +325,12 @@ export function BudgetSection({
                 onSubmit={handleSaveMutualBudget}
                 className="p-3.5 rounded-2xl bg-white/95 dark:bg-[#1F2636] border border-black/10 dark:border-white/10 space-y-3 animate-sheet-up"
               >
-                <p className="text-[11px] font-semibold text-[#586377] dark:text-[#A6B1C4]">
+                <p className="text-xs font-semibold text-[#586377] dark:text-[#A6B1C4]">
                   Mutually linked for {stats.daysInMonth} days — edit either field:
                 </p>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[10px] font-semibold text-[#586377] mb-1">
+                    <label className="block text-xs font-semibold text-[#586377] mb-1">
                       Target Daily ({sym}/day)
                     </label>
                     <input
@@ -343,7 +343,7 @@ export function BudgetSection({
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-semibold text-[#586377] mb-1">
+                    <label className="block text-xs font-semibold text-[#586377] mb-1">
                       Monthly Budget ({sym})
                     </label>
                     <input
@@ -451,25 +451,25 @@ export function BudgetSection({
       {/* Secondary Bento Row: Spent This Month & Today's Spend */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4">
         <div className="rounded-3xl bg-[#EFEAFF]/80 dark:bg-[#241E38] p-4 sm:p-5 shadow-xs border border-[#D4C8FA]/60 dark:border-white/5 flex flex-col justify-between min-w-0">
-          <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
+          <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
             Spent This Month
           </span>
           <p className="font-num text-[clamp(1.1rem,4.2vw,1.5rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
             {formatINR(stats.trackedSpent, hideAmounts, decimals, sym)}
           </p>
-          <p className="text-[11px] text-[#563DA8]/85 dark:text-[#C5B6FF]/85 mt-1.5 truncate">
+          <p className="text-xs text-[#563DA8]/85 dark:text-[#C5B6FF]/85 mt-1.5 truncate">
             Extra: {formatINR(stats.extraSpent, hideAmounts, decimals, sym)}
           </p>
         </div>
 
         <div className="rounded-3xl bg-[#FFEFE6]/85 dark:bg-[#2F211B] p-4 sm:p-5 shadow-xs border border-[#F7CBB2]/60 dark:border-white/5 flex flex-col justify-between min-w-0">
-          <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#A84D24] dark:text-[#FFB08A] whitespace-nowrap truncate block">
+          <span className="type-eyebrow text-[#A84D24] dark:text-[#FFB08A] whitespace-nowrap truncate block">
             Today’s Spend
           </span>
           <p className="font-num text-[clamp(1.1rem,4.2vw,1.5rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
             {formatINR(stats.todaySpent, hideAmounts, decimals, sym)}
           </p>
-          <p className="text-[11px] text-[#A84D24]/90 dark:text-[#FFB08A]/90 font-medium mt-1.5 truncate">
+          <p className="text-xs text-[#A84D24]/90 dark:text-[#FFB08A]/90 font-medium mt-1.5 truncate">
             {stats.todaySpent <= stats.maxAllowedPerDay
               ? 'Within safe limit'
               : 'Above today’s allowance'}
@@ -480,9 +480,9 @@ export function BudgetSection({
       {/* Per-Category Monthly Caps (when configured in Settings) */}
       {categoryCapStats.length > 0 && (
         <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-3">
-          <h3 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
+          <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
             Category Monthly Caps
-          </h3>
+          </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {categoryCapStats.map(({ cat, spent, cap, pct, over }) => {
               const style = PASTEL_STYLES[cat.color] ?? PASTEL_STYLES.slate;
@@ -534,10 +534,10 @@ export function BudgetSection({
               <Repeat className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
+              <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
                 Recurring Bills & Subscriptions
-              </h3>
-              <p className="text-[11px] text-[#586377] dark:text-[#A6B1C4]">
+              </h2>
+              <p className="text-xs text-[#586377] dark:text-[#A6B1C4]">
                 Auto-logs monthly (clamps day 31 safely on shorter months)
               </p>
             </div>

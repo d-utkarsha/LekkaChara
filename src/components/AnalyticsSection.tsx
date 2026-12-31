@@ -6,6 +6,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Legend,
   Pie,
   PieChart,
   ReferenceLine,
@@ -212,7 +213,7 @@ export function AnalyticsSection({
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="rounded-2xl bg-[#E8F2FF]/85 dark:bg-[#1A263A] p-3.5 flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate block">
+            <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate block">
               Year Total
             </span>
             <p className="font-num text-[clamp(1rem,3.6vw,1.2rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
@@ -220,7 +221,7 @@ export function AnalyticsSection({
             </p>
           </div>
           <div className="rounded-2xl bg-[#EFEAFF]/85 dark:bg-[#241E38] p-3.5 flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
+            <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
               Active Mo Avg
             </span>
             <p className="font-num text-[clamp(1rem,3.6vw,1.2rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
@@ -228,7 +229,7 @@ export function AnalyticsSection({
             </p>
           </div>
           <div className="rounded-2xl bg-[#FFEAF1]/85 dark:bg-[#3B222C]/75 p-3.5 flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#A8385E] dark:text-[#FF9EBF] whitespace-nowrap truncate block">
+            <span className="type-eyebrow text-[#A8385E] dark:text-[#FF9EBF] whitespace-nowrap truncate block">
               Highest ({yearSummary.totalYear > 0 ? yearSummary.highest.fullName.slice(0, 3) : '—'})
             </span>
             <p className="font-num text-[clamp(1rem,3.6vw,1.2rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
@@ -236,7 +237,7 @@ export function AnalyticsSection({
             </p>
           </div>
           <div className="rounded-2xl bg-[#E6F4EE]/85 dark:bg-[#1E332B]/75 p-3.5 flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate block">
+            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate block">
               Lowest ({yearSummary.totalYear > 0 ? yearSummary.lowest.fullName.slice(0, 3) : '—'})
             </span>
             <p className="font-num text-[clamp(1rem,3.6vw,1.2rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
@@ -250,9 +251,9 @@ export function AnalyticsSection({
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-3">
         <div className="flex items-center gap-2">
           <FileSpreadsheet className="w-4 h-4 text-[#5EA38C]" />
-          <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+          <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
             PDF Statement, Excel, Google Sheets & BHIM Import
-          </h3>
+          </h2>
         </div>
 
         <ExportBar
@@ -271,7 +272,7 @@ export function AnalyticsSection({
               <p className="text-xs font-semibold text-[#171C26] dark:text-white">
                 {importing ? 'Importing file...' : 'Import 2026 Excel or BHIM / Bank CSV'}
               </p>
-              <p className="text-[11px] text-[#647084] dark:text-[#9AA5B8]">
+              <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
                 Supports Expense_Tracker_Final 2026.xlsx & BHIM/Bank statements
               </p>
             </div>
@@ -296,11 +297,11 @@ export function AnalyticsSection({
 
       {/* Chart 1: Daily Spend Trend */}
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
             Daily Trend — {label} ({selectedMonthDailyData.length} days)
-          </h3>
-          <span className="text-[11px] text-[#647084] dark:text-[#9AA5B8]">
+          </h2>
+          <span className="text-xs text-[#647084] dark:text-[#9AA5B8]">
             Dashed line: {formatINR(dailyTarget, hideAmounts, 0, curSymbol)}/day target
           </span>
         </div>
@@ -335,9 +336,19 @@ export function AnalyticsSection({
 
       {/* Chart 2: Monthly Comparison */}
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
-        <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white mb-3">
-          Monthly Comparison ({activeYear}: Daily + Extra)
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
+            Monthly Comparison ({activeYear}: Daily + Extra)
+          </h2>
+          <div className="flex items-center gap-3 text-xs text-[#586377] dark:text-[#A6B1C4]">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-[#6E9FE0]" /> Daily
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-[#9B89D9]" /> Extra
+            </span>
+          </div>
+        </div>
         <div className="h-60 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={yearSummary.monthlyTotals}>
@@ -345,6 +356,7 @@ export function AnalyticsSection({
               <XAxis dataKey="month" tick={{ fontSize: 10 }} />
               <YAxis tick={{ fontSize: 10 }} width={46} />
               <Tooltip formatter={(val) => `${curSymbol}${Number(val).toLocaleString('en-IN')}`} />
+              <Legend wrapperStyle={{ fontSize: '12px' }} />
               <Bar dataKey="daily" stackId="a" name="Daily" fill="#6E9FE0" radius={[0, 0, 6, 6]} />
               <Bar dataKey="extra" stackId="a" name="Extra" fill="#9B89D9" radius={[6, 6, 0, 0]} />
             </BarChart>
@@ -355,9 +367,9 @@ export function AnalyticsSection({
       {/* Charts 3 & 4 */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
-          <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white mb-3">
+          <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white mb-3">
             Category Breakdown ({label})
-          </h3>
+          </h2>
           {categoryData.length === 0 ? (
             <p className="text-xs text-[#647084] py-12 text-center">No categorised expenses yet.</p>
           ) : (
@@ -406,9 +418,9 @@ export function AnalyticsSection({
         </div>
 
         <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
-          <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white mb-3">
+          <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white mb-3">
             Full-Year Daily Overview ({fullYearDailyData.length} days)
-          </h3>
+          </h2>
           <div className="h-48 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={fullYearDailyData}>

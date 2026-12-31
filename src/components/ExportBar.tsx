@@ -61,7 +61,7 @@ export function ExportBar({
           playPopTick(soundEnabled);
           exportMonthlyStatementPdf(expenses, yearMonth, budgetConfig, ownerName, currencySymbol);
         }}
-        className="py-2.5 px-3 rounded-2xl bg-[#FFEAF1] dark:bg-[#3B222C] text-[#B5436B] dark:text-[#FF9EBF] text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.98] transition"
+        className="py-2.5 px-3 btn-ghost border border-black/8 dark:border-white/10 text-xs flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.98]"
       >
         <FileText className="w-3.5 h-3.5" /> Monthly PDF
       </button>
@@ -72,7 +72,7 @@ export function ExportBar({
           playPopTick(soundEnabled);
           exportToExcelWorkbook(expenses, year);
         }}
-        className="py-2.5 px-3 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B] text-[#2D755C] dark:text-[#84D1B5] text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.98] transition"
+        className="py-2.5 px-3 btn-ghost border border-black/8 dark:border-white/10 text-xs flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.98]"
       >
         <FileSpreadsheet className="w-3.5 h-3.5" /> Excel (.xlsx)
       </button>
@@ -83,7 +83,7 @@ export function ExportBar({
           playPopTick(soundEnabled);
           exportToCsvForSheets(yearExpenses);
         }}
-        className="py-2.5 px-3 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.98] transition"
+        className="py-2.5 px-3 btn-ghost border border-black/8 dark:border-white/10 text-xs flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.98]"
       >
         <Download className="w-3.5 h-3.5" /> Sheets (.csv)
       </button>
@@ -91,9 +91,9 @@ export function ExportBar({
       <button
         type="button"
         onClick={handleCopySheets}
-        className="py-2.5 px-3 rounded-2xl bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF] text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.98] transition"
+        className="py-2.5 px-3 btn-ghost border border-black/8 dark:border-white/10 text-xs flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-[0.98]"
       >
-        {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+        {copied ? <Check className="w-3.5 h-3.5 text-[#5EA38C]" /> : <Copy className="w-3.5 h-3.5" />}
         {copied ? 'Copied!' : 'Copy Sheets'}
       </button>
     </div>

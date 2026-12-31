@@ -31,7 +31,7 @@
   body {
     background-color: var(--surface-bg);
     color: var(--ink-primary);
-    font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -49,7 +49,7 @@
   /* Minimalist dedicated numeral font for all numbers & amounts */
   .font-num,
   .tabular-nums {
-    font-family: 'DM Sans', 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
@@ -62,28 +62,71 @@
 }
 
 .font-heading,
+.font-display,
 h2,
 h3 {
-  font-family: 'Raleway', 'Poppins', sans-serif;
+  font-family: 'Raleway', 'DM Sans', sans-serif;
   letter-spacing: -0.01em;
 }
 
 .font-label {
-  font-family: 'Josefin Sans', 'Poppins', sans-serif;
+  font-family: 'Josefin Sans', 'DM Sans', sans-serif;
 }
 
 .type-eyebrow {
-  font-family: 'Josefin Sans', 'Poppins', sans-serif;
-  font-size: 0.6875rem;
+  font-family: 'Josefin Sans', 'DM Sans', sans-serif;
+  font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 .type-hero {
   font-family: 'Calvino', 'calvino', 'Cormorant Garamond', Georgia, serif;
   letter-spacing: -0.02em;
   line-height: 1.12;
+}
+
+/* Unified 5-variant button system for consistent visual rhythm */
+.btn-primary {
+  background-color: var(--accent-primary);
+  color: #ffffff;
+  border-radius: 1rem;
+  font-weight: 600;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, box-shadow 0.2s ease;
+}
+.btn-primary:hover {
+  background-color: var(--accent-hover);
+}
+.btn-primary:active {
+  transform: scale(0.97);
+}
+
+.btn-soft {
+  background-color: var(--accent-soft);
+  color: var(--accent-ink);
+  border-radius: 1rem;
+  font-weight: 600;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+}
+
+.btn-ghost {
+  background-color: var(--surface-subtle);
+  color: var(--ink-primary);
+  border-radius: 1rem;
+  font-weight: 600;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+}
+
+.btn-danger {
+  background-color: #fff1f2;
+  color: #e11d48;
+  border-radius: 1rem;
+  font-weight: 600;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+}
+.dark .btn-danger {
+  background-color: rgba(136, 19, 55, 0.32);
+  color: #fda4af;
 }
 
 .pastel-hero-light {
