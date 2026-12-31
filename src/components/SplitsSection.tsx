@@ -645,68 +645,74 @@ export function SplitsSection({
         <>
           {/* Hero Card + Sub-Tab Navigation */}
           <div className="rounded-3xl pastel-split-hero p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-2.5">
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`w-11 h-11 rounded-2xl flex items-center justify-center text-2xl shrink-0 ${
-                    PASTEL_STYLES[activeGroup.color]?.bg ?? 'bg-[#EFEAFF]'
-                  } ${PASTEL_STYLES[activeGroup.color]?.darkBg ?? 'dark:bg-[#2B2542]'}`}
-                >
-                  {activeGroup.avatarEmoji}
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <h2 className="type-hero text-xl sm:text-2xl font-bold text-[#141923] dark:text-white truncate">
+            <div className="space-y-2.5">
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div
+                    className={`w-11 h-11 rounded-2xl flex items-center justify-center text-2xl shrink-0 ${
+                      PASTEL_STYLES[activeGroup.color]?.bg ?? 'bg-[#EFEAFF]'
+                    } ${PASTEL_STYLES[activeGroup.color]?.darkBg ?? 'dark:bg-[#2B2542]'}`}
+                  >
+                    {activeGroup.avatarEmoji}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="type-hero text-xl sm:text-2xl font-bold text-[#141923] dark:text-white truncate leading-tight">
                       {activeGroup.name}
                     </h2>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/85 dark:bg-[#1F2636] text-[#647084] capitalize shrink-0">
-                      {activeGroup.groupType === 'person'
-                        ? '1-on-1 Tab'
-                        : activeGroup.groupType === 'trip'
-                        ? 'Trip'
-                        : `${activeGroup.members.length} members`}
-                    </span>
-                    {activeGroup.shareCode && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] shrink-0">
-                        Code: {activeGroup.shareCode}
+                    <p className="text-xs text-[#647084] dark:text-[#9AA5B8] mt-0.5 leading-snug">
+                      Total shared:{' '}
+                      <span className="font-num font-semibold text-[#141923] dark:text-white">
+                        {formatINR(summary.totalGroupSpend, hideAmounts, decimals, curSymbol)}
                       </span>
-                    )}
+                      {activeGroup.budgetLimit
+                        ? ` / ${formatINR(activeGroup.budgetLimit, hideAmounts, decimals, curSymbol)}`
+                        : ''}
+                    </p>
                   </div>
-                  <p className="text-xs text-[#647084] dark:text-[#9AA5B8] mt-0.5">
-                    Total shared: {formatINR(summary.totalGroupSpend, hideAmounts, decimals, curSymbol)}
-                    {activeGroup.budgetLimit
-                      ? ` / Budget ${formatINR(activeGroup.budgetLimit, hideAmounts, decimals, curSymbol)}`
-                      : ''}
-                  </p>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCopyInviteLink}
+                    className="px-2.5 py-1.5 rounded-xl bg-white/90 dark:bg-[#1F2636] text-[11px] font-semibold text-[#2E64AD] dark:text-[#8FC0FF] flex items-center gap-1 shadow-xs"
+                    title={isSignedIn ? 'Copy live invite link' : 'Sign in to share live'}
+                  >
+                    {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                    <span className="hidden sm:inline">{copiedInvite ? 'Link Copied' : 'Invite'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEditGroupModal(activeGroup)}
+                    className="p-2 rounded-xl text-[#647084] hover:bg-black/5 dark:hover:bg-white/10"
+                    title="Edit trip or group"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteGroup(activeGroup.id)}
+                    className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                    title="Delete trip or group"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleCopyInviteLink}
-                  className="px-2.5 py-1.5 rounded-xl bg-white/90 dark:bg-[#1F2636] text-[11px] font-semibold text-[#2E64AD] dark:text-[#8FC0FF] flex items-center gap-1 shadow-xs"
-                  title={isSignedIn ? 'Copy live invite link' : 'Sign in to share live'}
-                >
-                  {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-                  <span className="hidden sm:inline">{copiedInvite ? 'Link Copied' : 'Invite'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openEditGroupModal(activeGroup)}
-                  className="p-2 rounded-xl text-[#647084] hover:bg-black/5 dark:hover:bg-white/10"
-                  title="Edit trip or group"
-                >
-                  <Edit3 className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteGroup(activeGroup.id)}
-                  className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                  title="Delete trip or group"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/85 dark:bg-[#1F2636] text-[#647084] dark:text-[#A6B1C4] capitalize">
+                  {activeGroup.groupType === 'person'
+                    ? '1-on-1 Tab'
+                    : activeGroup.groupType === 'trip'
+                    ? 'Trip'
+                    : `${activeGroup.members.length} members`}
+                </span>
+                {activeGroup.shareCode && (
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF]">
+                    Code: {activeGroup.shareCode}
+                  </span>
+                )}
               </div>
             </div>
 
