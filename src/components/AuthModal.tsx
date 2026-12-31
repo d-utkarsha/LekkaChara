@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Cloud, Eye, EyeOff, Lock, Mail, Sparkles, X } from 'lucide-react';
+import { Cloud, Eye, EyeOff, Lock, Mail, Sparkles, User as UserIcon, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 interface AuthModalProps {
@@ -10,11 +10,11 @@ interface AuthModalProps {
 
 export function AuthModal({ open, onClose }: AuthModalProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!open) return null;
@@ -27,24 +27,66 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
     }
     setLoading(true);
     setError(null);
-    setMessage(null);
+    const cleanEmail = email.trim().toLowerCase();
+    const fallbackName =
+      cleanEmail.split('@')[0]?.replace(/[^a-zA-Z0-9 _.-]/g, ' ').trim() || 'Member';
+    const cleanName = displayName.trim() || fallbackName;
+
     try {
       if (mode === 'signup') {
-        const { data, error: err } = await supabase.auth.signUp({
-          email,
+        try {
+          localStorage.setItem('lekkachara_pending_name', cleanName);
+        } catch {
+          // ignore storage failure
+        }
+
+        const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '');
+        const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+
+        if (supabaseUrl && supabaseKey) {
+          const resp = await fetch(`${supabaseUrl}/functions/v1/direct-signup`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: supabaseKey,
+            },
+            body: JSON.stringify({
+              email: cleanEmail,
+              password,
+              displayName: cleanName,
+            }),
+          });
+          const payload = (await resp.json().catch(() => ({}))) as { error?: string; ok?: boolean };
+          if (!resp.ok) {
+            throw new Error(payload.error || 'Could not create account.');
+          }
+          const { error: loginErr } = await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+          });
+          if (loginErr) throw loginErr;
+          onClose();
+          return;
+        }
+
+        // Fallback if env URL is absent
+        const { data, error: signUpErr } = await supabase.auth.signUp({
+          email: cleanEmail,
           password,
-          options: {
-            emailRedirectTo: window.location.origin + window.location.pathname,
-          },
+          options: { data: { display_name: cleanName } },
         });
-        if (err) throw err;
+        if (signUpErr) throw signUpErr;
         if (data.session) {
           onClose();
         } else {
-          setMessage('Account created! Check your email to confirm, then sign in.');
+          setError('Account created! Please sign in now.');
+          setMode('signin');
         }
       } else {
-        const { error: err } = await supabase.auth.signInWithPassword({ email, password });
+        const { error: err } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
         if (err) throw err;
         onClose();
       }
@@ -70,7 +112,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
                 Cloud Sync (Free)
               </h3>
               <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
-                Works anywhere on Mobile data, Wi-Fi & PC
+                Instant account — no email verification wait
               </p>
             </div>
           </div>
@@ -86,7 +128,10 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
         <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F0F2F7] dark:bg-[#1F2636] mb-4">
           <button
             type="button"
-            onClick={() => setMode('signin')}
+            onClick={() => {
+              setMode('signin');
+              setError(null);
+            }}
             className={`py-2 rounded-xl text-sm font-semibold transition ${
               mode === 'signin'
                 ? 'bg-white dark:bg-[#161B26] text-[#171C26] dark:text-white shadow-xs'
@@ -97,7 +142,10 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
           </button>
           <button
             type="button"
-            onClick={() => setMode('signup')}
+            onClick={() => {
+              setMode('signup');
+              setError(null);
+            }}
             className={`py-2 rounded-xl text-sm font-semibold transition ${
               mode === 'signup'
                 ? 'bg-white dark:bg-[#161B26] text-[#171C26] dark:text-white shadow-xs'
@@ -109,6 +157,25 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
+          {mode === 'signup' && (
+            <div>
+              <label className="block text-xs font-semibold text-[#647084] dark:text-[#9AA5B8] mb-1">
+                Your Name
+              </label>
+              <div className="relative">
+                <UserIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9AA5B8]" />
+                <input
+                  type="text"
+                  required
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Enter your name (e.g. Ashrith, Priya)"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] border border-transparent focus:border-[#5EA38C] outline-none text-sm"
+                />
+              </div>
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-semibold text-[#647084] dark:text-[#9AA5B8] mb-1">
               Email
@@ -158,11 +225,6 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
               {error}
             </p>
           )}
-          {message && (
-            <p className="text-xs text-[#2D755C] dark:text-[#84D1B5] bg-[#E6F4EE] dark:bg-[#1E332B] px-3 py-2 rounded-xl">
-              {message}
-            </p>
-          )}
 
           <button
             type="submit"
@@ -170,12 +232,12 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
             className="w-full py-3 rounded-2xl accent-btn font-semibold text-sm transition flex items-center justify-center gap-2 disabled:opacity-60"
           >
             <Sparkles className="w-4 h-4" />
-            {loading ? 'Connecting...' : mode === 'signin' ? 'Sign In & Sync' : 'Create Free Sync Account'}
+            {loading ? 'Connecting...' : mode === 'signin' ? 'Sign In & Sync' : 'Create & Log In'}
           </button>
         </form>
 
-        <p className="mt-4 text-[11px] text-center text-[#647084] dark:text-[#9AA5B8]">
-          Local expenses you already added will automatically upload to your account on first sign-in.
+        <p className="mt-4 text-xs text-center text-[#647084] dark:text-[#9AA5B8]">
+          Direct login with no email confirmation step. Your data syncs across phone &amp; PC automatically.
         </p>
       </div>
     </div>,

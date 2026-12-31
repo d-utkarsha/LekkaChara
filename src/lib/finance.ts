@@ -403,11 +403,11 @@ export function buildWhatsAppSplitSummary(group: SplitGroup, expenses: SplitExpe
 
   lines.push('');
   if (summary.settlements.length === 0) {
-    lines.push('✅ All settled up! Balance is ₹0.');
+    lines.push('✅ All settled! Pending amount is ₹0.');
   } else {
-    lines.push('*Net Balance:*');
+    lines.push('*Pending Settlements:*');
     for (const s of summary.settlements) {
-      lines.push(`→ ${s.fromName} owes ${s.toName} ₹${s.amount.toLocaleString('en-IN')}`);
+      lines.push(`→ ${s.fromName} needs to give ${s.toName} ₹${s.amount.toLocaleString('en-IN')}`);
     }
   }
   return lines.join('\n');

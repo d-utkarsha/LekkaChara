@@ -84,7 +84,31 @@ export interface SplitGroup {
   tripStartDate?: string | null;
   tripEndDate?: string | null;
   ownerUserId?: string | null;
+  creatorName?: string | null;
   createdAt: string;
+}
+
+export interface LookupGroupMember {
+  id: string;
+  name: string;
+  isSelf: boolean;
+  emoji?: string;
+  claimed?: boolean;
+  claimedByMe?: boolean;
+}
+
+export interface LookupGroupPreview {
+  id: string;
+  name: string;
+  group_type: GroupKind;
+  is_direct_person: boolean;
+  avatar_emoji: string;
+  color: PastelColorKey;
+  creator_name: string;
+  is_owner: boolean;
+  already_joined: boolean;
+  my_member_id: string | null;
+  members: LookupGroupMember[];
 }
 
 export interface SplitExpense {

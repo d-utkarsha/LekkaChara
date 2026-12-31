@@ -134,25 +134,17 @@ export function App() {
   }, []);
 
   // Auto-join shared split group if user opens ?join=CODE and is signed in
-  const { user, joinSharedGroupByCode, settings, undoToast, dismissUndoToast } = store;
+  const { user, undoToast, dismissUndoToast } = store;
   useEffect(() => {
     if (!pendingJoinCode) return;
     if (!user) {
       const t = window.setTimeout(() => {
         setAuthOpen(true);
-        setJoinBanner(`Sign in to join shared invite code ${pendingJoinCode}.`);
+        setJoinBanner(`Sign in to inspect invite code ${pendingJoinCode}.`);
       }, 0);
       return () => window.clearTimeout(t);
     }
-    const code = pendingJoinCode;
-    const t = window.setTimeout(() => {
-      setPendingJoinCode(null);
-      void joinSharedGroupByCode(code, settings.displayName).then((res) => {
-        setJoinBanner(res.message);
-      });
-    }, 0);
-    return () => window.clearTimeout(t);
-  }, [pendingJoinCode, user, joinSharedGroupByCode, settings.displayName]);
+  }, [pendingJoinCode, user]);
 
   useEffect(() => {
     if (!undoToast) return;
@@ -511,13 +503,19 @@ export function App() {
               categories={store.categories}
               settings={store.settings}
               isSignedIn={Boolean(store.user)}
+              currentUserId={store.user?.id ?? null}
+              initialJoinCode={store.user ? pendingJoinCode : null}
+              onClearInitialJoinCode={() => setPendingJoinCode(null)}
               onAddGroup={store.addGroup}
               onUpdateGroup={store.updateGroup}
               onDeleteGroup={store.deleteGroup}
               onEnsureShareCode={store.ensureGroupShareCode}
-              onJoinByCode={(code) =>
-                store.joinSharedGroupByCode(code, store.settings.displayName)
+              onLookupCode={store.lookupSharedGroupByCode}
+              onJoinByCode={(code, claimMemberId) =>
+                store.joinSharedGroupByCode(code, store.settings.displayName, claimMemberId)
               }
+              onRemoveMemberAccess={store.removeMemberAccess}
+              onLeaveGroup={store.leaveSharedGroup}
               onAddSplitExpense={store.addSplitExpense}
               onUpdateSplitExpense={store.updateSplitExpense}
               onDeleteSplitExpense={store.deleteSplitExpense}

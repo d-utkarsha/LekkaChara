@@ -427,7 +427,7 @@ export function AnalyticsSection({
                 <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.12} />
                 <XAxis dataKey="label" tick={{ fontSize: 9 }} interval={29} />
                 <YAxis tick={{ fontSize: 10 }} width={40} />
-                <Tooltip formatter={(val) => [`₹${Number(val).toLocaleString('en-IN')}`, 'Daily']} />
+                <Tooltip formatter={(val) => [`${curSymbol}${Number(val).toLocaleString('en-IN')}`, 'Daily']} />
                 <Area
                   type="monotone"
                   dataKey="amount"

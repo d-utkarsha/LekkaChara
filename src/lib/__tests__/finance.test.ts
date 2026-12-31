@@ -232,7 +232,7 @@ describe('1-on-1 & Group Split ledger math', () => {
     const waText = buildWhatsAppSplitSummary(oneOnOneGroup, splits);
     expect(waText).toContain('Riya');
     expect(waText).toContain('Food: ₹300');
-    expect(waText).toContain('Riya owes You ₹200');
+    expect(waText).toContain('Riya needs to give You ₹200');
   });
 
   it('simplifies multi-person 3-way debts minimally', () => {

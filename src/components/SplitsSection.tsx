@@ -1,19 +1,20 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ArrowRight,
   BarChart3,
   Camera,
   Check,
   CheckCircle2,
-  Copy,
   Edit3,
   FileSpreadsheet,
   FileText,
   Link2,
   ListChecks,
+  LogOut,
   Plus,
+  Search,
   Share2,
+  ShieldCheck,
   Table2,
   Trash2,
   UserPlus,
@@ -49,6 +50,7 @@ import type {
   AppSettings,
   Category,
   GroupKind,
+  LookupGroupPreview,
   PastelColorKey,
   SplitExpense,
   SplitGroup,
@@ -62,11 +64,20 @@ interface SplitsSectionProps {
   categories: Category[];
   settings: AppSettings;
   isSignedIn: boolean;
+  currentUserId?: string | null;
+  initialJoinCode?: string | null;
+  onClearInitialJoinCode?: () => void;
   onAddGroup: (g: Omit<SplitGroup, 'id' | 'createdAt'>) => Promise<SplitGroup>;
   onUpdateGroup: (id: string, patch: Partial<SplitGroup>) => Promise<void>;
   onDeleteGroup: (id: string) => Promise<void>;
   onEnsureShareCode: (groupId: string) => Promise<string>;
-  onJoinByCode: (code: string) => Promise<{ ok: boolean; message: string; groupId?: string }>;
+  onLookupCode: (code: string) => Promise<LookupGroupPreview>;
+  onJoinByCode: (
+    code: string,
+    claimMemberId?: string | null
+  ) => Promise<{ ok: boolean; message: string; groupId?: string }>;
+  onRemoveMemberAccess: (groupId: string, memberId: string) => Promise<void>;
+  onLeaveGroup: (groupId: string) => Promise<void>;
   onAddSplitExpense: (
     exp: Omit<SplitExpense, 'id' | 'createdAt' | 'syncedPersonalExpenseId'>
   ) => Promise<SplitExpense>;
@@ -84,11 +95,17 @@ export function SplitsSection({
   categories,
   settings,
   isSignedIn,
+  currentUserId,
+  initialJoinCode,
+  onClearInitialJoinCode,
   onAddGroup,
   onUpdateGroup,
   onDeleteGroup,
   onEnsureShareCode,
+  onLookupCode,
   onJoinByCode,
+  onRemoveMemberAccess,
+  onLeaveGroup,
   onAddSplitExpense,
   onUpdateSplitExpense,
   onDeleteSplitExpense,
@@ -102,11 +119,17 @@ export function SplitsSection({
   const [memberFilter, setMemberFilter] = useState<string>('All');
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
 
-  // Join by Invite Code Modal
+  // Join by Invite Code Modal (2-step Lookup -> Identity Selection)
   const [joinOpen, setJoinOpen] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [joinMsg, setJoinMsg] = useState<string | null>(null);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [joinSubmitting, setJoinSubmitting] = useState(false);
+  const [lookupPreview, setLookupPreview] = useState<LookupGroupPreview | null>(null);
+  const [selectedJoinMemberId, setSelectedJoinMemberId] = useState<string>('');
 
   // Create / Edit Person, Trip or Group Modal
   const [groupModalOpen, setGroupModalOpen] = useState(false);
@@ -116,7 +139,8 @@ export function SplitsSection({
   const [groupTagline, setGroupTagline] = useState('');
   const [groupEmoji, setGroupEmoji] = useState('🧑');
   const [groupColor, setGroupColor] = useState<PastelColorKey>('lavender');
-  const [otherMembersText, setOtherMembersText] = useState('');
+  const [memberDrafts, setMemberDrafts] = useState<SplitMember[]>([]);
+  const [newMemberName, setNewMemberName] = useState('');
   const [budgetLimitInput, setBudgetLimitInput] = useState('');
 
   // Create / Edit Split Expense Modal
@@ -277,7 +301,8 @@ export function SplitsSection({
     setGroupTagline('');
     setGroupEmoji(kind === 'person' ? '🧑' : kind === 'trip' ? '✈️' : '🏠');
     setGroupColor(kind === 'trip' ? 'sky' : 'lavender');
-    setOtherMembersText('');
+    setMemberDrafts([]);
+    setNewMemberName('');
     setBudgetLimitInput('');
     setGroupModalOpen(true);
   };
@@ -290,10 +315,21 @@ export function SplitsSection({
     setGroupTagline(g.tagline ?? '');
     setGroupEmoji(g.avatarEmoji);
     setGroupColor(g.color);
-    const others = g.members.filter((m) => !m.isSelf).map((m) => m.name);
-    setOtherMembersText(others.join(', '));
+    setMemberDrafts(g.members.filter((m) => !m.isSelf && m.id !== 'me'));
+    setNewMemberName('');
     setBudgetLimitInput(g.budgetLimit ? String(g.budgetLimit) : '');
     setGroupModalOpen(true);
+  };
+
+  const addDraftMember = () => {
+    const clean = newMemberName.trim();
+    if (!clean) return;
+    if (memberDrafts.some((m) => m.name.toLowerCase() === clean.toLowerCase())) return;
+    setMemberDrafts((prev) => [
+      ...prev,
+      { id: crypto.randomUUID().slice(0, 8), name: clean, isSelf: false },
+    ]);
+    setNewMemberName('');
   };
 
   const handleSaveGroup = async (e: React.FormEvent) => {
@@ -303,36 +339,44 @@ export function SplitsSection({
     const budgetLimit = !isDirect && budgetLimitInput ? Number(budgetLimitInput) : null;
     const tagline = isDirect ? groupTagline.trim() || null : null;
 
+    // Also include anything typed in newMemberName input before pressing Save
+    const finalDrafts = [...memberDrafts];
+    if (!isDirect && newMemberName.trim()) {
+      const pending = newMemberName.trim();
+      if (!finalDrafts.some((m) => m.name.toLowerCase() === pending.toLowerCase())) {
+        finalDrafts.push({
+          id: crypto.randomUUID().slice(0, 8),
+          name: pending,
+          isSelf: false,
+        });
+      }
+    }
+
     if (editingGroupId) {
       const existing = groups.find((g) => g.id === editingGroupId);
       if (!existing) return;
       let nextMembers = existing.members;
       if (existing.isDirectPerson) {
         nextMembers = existing.members.map((m) =>
-          m.isSelf ? m : { ...m, name: groupName.trim(), emoji: groupEmoji }
+          m.isSelf || m.id === 'me' ? m : { ...m, name: groupName.trim(), emoji: groupEmoji }
         );
       } else {
-        const selfM = existing.members.find((m) => m.isSelf) ?? {
+        const selfM = existing.members.find((m) => m.isSelf || m.id === 'me') ?? {
           id: 'me',
           name: 'You',
           isSelf: true,
           emoji: '🧑',
         };
-        const names = otherMembersText
-          .split(',')
-          .map((n) => n.trim())
-          .filter(Boolean);
-        const existingByName = new Map(
-          existing.members.filter((m) => !m.isSelf).map((m) => [m.name.toLowerCase(), m])
-        );
-        const others: SplitMember[] = names.map((n) => {
-          const matched = existingByName.get(n.toLowerCase());
-          return matched ?? { id: crypto.randomUUID().slice(0, 8), name: n, isSelf: false };
-        });
-        nextMembers = [
-          selfM,
-          ...(others.length ? others : [{ id: 'friend', name: 'Friend', isSelf: false }]),
-        ];
+        const others: SplitMember[] = finalDrafts.length
+          ? finalDrafts.map((m) => ({ ...m, name: m.name.trim() || 'Member', isSelf: false }))
+          : [{ id: 'friend', name: 'Friend', isSelf: false }];
+        const keepIds = new Set(others.map((o) => o.id));
+        for (const oldM of existing.members) {
+          if (!oldM.isSelf && oldM.id !== 'me' && !keepIds.has(oldM.id)) {
+            await onRemoveMemberAccess(editingGroupId, oldM.id);
+          }
+        }
+        nextMembers = [selfM, ...others];
       }
 
       await onUpdateGroup(editingGroupId, {
@@ -357,12 +401,10 @@ export function SplitsSection({
         emoji: groupEmoji,
       });
     } else {
-      const names = otherMembersText
-        .split(',')
-        .map((n) => n.trim())
-        .filter(Boolean);
-      for (const n of names) {
-        members.push({ id: crypto.randomUUID().slice(0, 8), name: n, isSelf: false });
+      for (const m of finalDrafts) {
+        if (m.name.trim()) {
+          members.push({ id: m.id, name: m.name.trim(), isSelf: false });
+        }
       }
       if (members.length === 1) {
         members.push({ id: 'friend', name: 'Friend', isSelf: false });
@@ -541,18 +583,93 @@ export function SplitsSection({
     setTimeout(() => setCopiedInvite(false), 2500);
   };
 
-  const handleJoinSubmit = async (e: React.FormEvent) => {
+  const runLookupCode = useCallback(
+    async (rawCode: string) => {
+      const cleaned = rawCode.trim().toUpperCase();
+      if (!cleaned) return;
+      setLookupLoading(true);
+      setJoinError(null);
+      setJoinMsg(null);
+      setLookupPreview(null);
+      try {
+        const preview = await onLookupCode(cleaned);
+        setLookupPreview(preview);
+        const nonSelf = preview.members.filter((m) => m.id !== 'me' && !m.isSelf);
+        if (preview.is_direct_person) {
+          setSelectedJoinMemberId(nonSelf[0]?.id ?? '');
+        } else {
+          const firstAvailable = nonSelf.find((m) => !m.claimed);
+          setSelectedJoinMemberId(firstAvailable?.id ?? '__NEW__');
+        }
+      } catch (err) {
+        setJoinError(err instanceof Error ? err.message : 'Could not find that invite code.');
+      } finally {
+        setLookupLoading(false);
+      }
+    },
+    [onLookupCode]
+  );
+
+  useEffect(() => {
+    if (!initialJoinCode) return;
+    const code = initialJoinCode;
+    onClearInitialJoinCode?.();
+    const timer = window.setTimeout(() => {
+      setJoinCode(code);
+      setJoinOpen(true);
+      void runLookupCode(code);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [initialJoinCode, onClearInitialJoinCode, runLookupCode]);
+
+  const openJoinModal = () => {
+    playModalOpenChime(settings.soundEffects);
+    setJoinCode('');
+    setJoinError(null);
+    setJoinMsg(null);
+    setLookupPreview(null);
+    setSelectedJoinMemberId('');
+    setJoinOpen(true);
+  };
+
+  const handleLookupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!joinCode.trim()) return;
-    const res = await onJoinByCode(joinCode.trim());
+    await runLookupCode(joinCode);
+  };
+
+  const handleConfirmJoin = async () => {
+    if (!lookupPreview) return;
+    if (lookupPreview.is_owner || lookupPreview.already_joined) {
+      setCategoryTab(lookupPreview.group_type);
+      setActiveGroupId(lookupPreview.id);
+      setJoinOpen(false);
+      setLookupPreview(null);
+      return;
+    }
+
+    setJoinSubmitting(true);
+    setJoinError(null);
+    const claimId =
+      selectedJoinMemberId && selectedJoinMemberId !== '__NEW__'
+        ? selectedJoinMemberId
+        : null;
+    const res = await onJoinByCode(joinCode.trim(), claimId);
+    setJoinSubmitting(false);
+
+    if (!res.ok) {
+      setJoinError(res.message);
+      return;
+    }
     setJoinMsg(res.message);
-    if (res.ok && res.groupId) {
+    if (res.groupId) {
+      setCategoryTab(lookupPreview.group_type);
       setActiveGroupId(res.groupId);
       setJoinCode('');
       setTimeout(() => {
         setJoinOpen(false);
         setJoinMsg(null);
-      }, 900);
+        setLookupPreview(null);
+      }, 650);
     }
   };
 
@@ -568,6 +685,14 @@ export function SplitsSection({
     if (!activeGroup || !activeGroup.isDirectPerson) return 'Other';
     return activeGroup.members.find((m) => !m.isSelf)?.name ?? activeGroup.name;
   }, [activeGroup]);
+
+  const isGroupCreator = (g: SplitGroup) =>
+    !g.ownerUserId || !currentUserId || g.ownerUserId === currentUserId;
+
+  const displayWorkspaceTitle = (g: SplitGroup) =>
+    g.isDirectPerson && !isGroupCreator(g) ? g.creatorName || g.name : g.name;
+
+  const activeIsOwner = activeGroup ? isGroupCreator(activeGroup) : false;
 
   return (
     <div className="space-y-4">
@@ -586,10 +711,7 @@ export function SplitsSection({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                playModalOpenChime(settings.soundEffects);
-                setJoinOpen(true);
-              }}
+              onClick={openJoinModal}
               className="py-2 px-3 btn-ghost border border-black/8 dark:border-white/10 text-xs flex items-center gap-1.5 tactile-press"
             >
               <Link2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
@@ -655,6 +777,7 @@ export function SplitsSection({
                   onClick={() => {
                     playPopTick(settings.soundEffects);
                     setActiveGroupId(g.id);
+                    setConfirmLeave(false);
                     setCatFilter('All');
                     setMemberFilter('All');
                   }}
@@ -665,7 +788,7 @@ export function SplitsSection({
                   }`}
                 >
                   <span className="text-base shrink-0">{g.avatarEmoji}</span>
-                  <span className="truncate">{g.name}</span>
+                  <span className="truncate">{displayWorkspaceTitle(g)}</span>
                 </button>
               );
             })}
@@ -708,10 +831,7 @@ export function SplitsSection({
             </button>
             <button
               type="button"
-              onClick={() => {
-                playModalOpenChime(settings.soundEffects);
-                setJoinOpen(true);
-              }}
+              onClick={openJoinModal}
               className="px-4 py-2.5 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold"
             >
               Join Friend’s Link
@@ -736,17 +856,22 @@ export function SplitsSection({
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <h2 className="type-hero text-xl sm:text-2xl font-bold text-[#141923] dark:text-white leading-tight">
-                      {activeGroup.name}
+                      {displayWorkspaceTitle(activeGroup)}
                     </h2>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/85 dark:bg-[#1F2636] text-[#647084] capitalize shrink-0">
+                    <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-white/85 dark:bg-[#1F2636] text-[#647084] capitalize shrink-0">
                       {activeGroup.groupType === 'person'
                         ? '1-on-1 Tab'
                         : activeGroup.groupType === 'trip'
                         ? 'Trip'
                         : `${activeGroup.members.length} members`}
                     </span>
+                    {!activeIsOwner && activeGroup.creatorName && (
+                      <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF] shrink-0">
+                        By {activeGroup.creatorName}
+                      </span>
+                    )}
                     {activeGroup.shareCode && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] shrink-0">
+                      <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] shrink-0">
                         Code: {activeGroup.shareCode}
                       </span>
                     )}
@@ -775,24 +900,49 @@ export function SplitsSection({
                   {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
                   <span className="hidden sm:inline">{copiedInvite ? 'Link Copied' : 'Invite'}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => openEditGroupModal(activeGroup)}
-                  className="min-w-10 min-h-10 p-2.5 btn-ghost flex items-center justify-center"
-                  title="Edit trip or group"
-                  aria-label="Edit trip or group"
-                >
-                  <Edit3 className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteGroup(activeGroup.id)}
-                  className="min-w-10 min-h-10 p-2.5 btn-danger flex items-center justify-center"
-                  title="Delete trip or group"
-                  aria-label="Delete trip or group"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                {activeIsOwner ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openEditGroupModal(activeGroup)}
+                      className="min-w-10 min-h-10 p-2.5 btn-ghost flex items-center justify-center"
+                      title="Edit trip or group & manage members"
+                      aria-label="Edit trip or group"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteGroup(activeGroup.id)}
+                      className="min-w-10 min-h-10 p-2.5 btn-danger flex items-center justify-center"
+                      title="Delete trip or group"
+                      aria-label="Delete trip or group"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </>
+                ) : !confirmLeave ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLeave(true)}
+                    className="min-h-10 px-3 py-2 btn-ghost text-xs flex items-center gap-1.5"
+                    title="Leave shared split"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Leave</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void onLeaveGroup(activeGroup.id);
+                      setConfirmLeave(false);
+                    }}
+                    className="min-h-10 px-3 py-2 btn-danger text-xs font-semibold"
+                  >
+                    Confirm Leave?
+                  </button>
+                )}
               </div>
             </div>
 
@@ -800,7 +950,7 @@ export function SplitsSection({
             <div className="p-3.5 rounded-2xl bg-white/85 dark:bg-[#1F2636] flex flex-wrap items-center justify-between gap-3">
               <div>
                 <span className="type-eyebrow text-[#586377] dark:text-[#A6B1C4]">
-                  Your Net Position
+                  Your Net Balance
                 </span>
                 <p
                   className={`font-num text-xl sm:text-2xl font-bold tabular-nums mt-0.5 ${
@@ -812,10 +962,10 @@ export function SplitsSection({
                   }`}
                 >
                   {summary.selfNet > 0.01
-                    ? `Owed to you: ${formatINR(summary.selfNet, hideAmounts, decimals, curSymbol)}`
+                    ? `You will get ${formatINR(summary.selfNet, hideAmounts, decimals, curSymbol)}`
                     : summary.selfNet < -0.01
-                    ? `You owe: ${formatINR(Math.abs(summary.selfNet), hideAmounts, decimals, curSymbol)}`
-                    : 'All settled up'}
+                    ? `You need to give ${formatINR(Math.abs(summary.selfNet), hideAmounts, decimals, curSymbol)}`
+                    : 'All settled'}
                 </p>
               </div>
 
@@ -889,11 +1039,11 @@ export function SplitsSection({
                       key={`${s.fromId}-${s.toId}`}
                       className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#FFF5DF]/80 dark:bg-[#382F1B]/70 text-xs"
                     >
-                      <div className="flex items-center gap-1.5 font-semibold text-[#171C26] dark:text-white">
+                      <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#171C26] dark:text-white">
                         <span>{s.fromName}</span>
-                        <ArrowRight className="w-3.5 h-3.5 text-[#A66E12]" />
+                        <span className="text-[#586377] dark:text-[#A6B1C4] font-normal">needs to give</span>
                         <span>{s.toName}</span>
-                        <span className="font-bold tabular-nums text-[#A66E12] dark:text-[#F5CC7A] ml-1">
+                        <span className="font-bold tabular-nums text-[#A66E12] dark:text-[#F5CC7A] ml-0.5">
                           {formatINR(s.amount, hideAmounts, decimals, curSymbol)}
                         </span>
                       </div>
@@ -1052,7 +1202,7 @@ export function SplitsSection({
                       <YAxis tick={{ fontSize: 10 }} width={46} />
                       <Tooltip formatter={(val) => `${curSymbol}${Number(val).toLocaleString('en-IN')}`} />
                       <Bar dataKey="paid" name="Paid" fill="#5EA38C" radius={[6, 6, 0, 0]} />
-                      <Bar dataKey="share" name="Owed Share" fill="#9B89D9" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="share" name="Share Amount" fill="#9B89D9" radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -1269,7 +1419,7 @@ export function SplitsSection({
           <div className="grid grid-cols-3 gap-2.5">
             <div className="rounded-2xl bg-[#E6F4EE]/90 dark:bg-[#1E332B]/85 p-3 flex flex-col justify-between min-w-0">
               <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
-                Receive
+                You Will Get
               </span>
               <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#256750] dark:text-[#84D1B5] mt-2">
                 {formatINR(overallPortfolio.toReceive, hideAmounts, decimals, curSymbol)}
@@ -1278,7 +1428,7 @@ export function SplitsSection({
 
             <div className="rounded-2xl bg-[#FFEAF1]/90 dark:bg-[#3B222C]/85 p-3 flex flex-col justify-between min-w-0">
               <span className="type-eyebrow text-[#A8385E] dark:text-[#FF9EBF] whitespace-nowrap truncate">
-                To Pay
+                You Need to Give
               </span>
               <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#A8385E] dark:text-[#FF9EBF] mt-2">
                 {formatINR(overallPortfolio.toPay, hideAmounts, decimals, curSymbol)}
@@ -1287,7 +1437,7 @@ export function SplitsSection({
 
             <div className="rounded-2xl bg-[#E8F2FF]/90 dark:bg-[#1E2E45]/85 p-3 flex flex-col justify-between min-w-0">
               <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
-                Net
+                Net Balance
               </span>
               <p
                 className={`font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap mt-2 ${
@@ -1330,7 +1480,7 @@ export function SplitsSection({
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="text-base shrink-0">{g.avatarEmoji}</span>
                     <div className="min-w-0">
-                      <span className="font-semibold block truncate">{g.name}</span>
+                      <span className="font-semibold block truncate">{displayWorkspaceTitle(g)}</span>
                       <span className="text-xs opacity-70 capitalize">
                         {g.groupType === 'person' ? '1-on-1' : g.groupType}
                       </span>
@@ -1346,9 +1496,9 @@ export function SplitsSection({
                     }`}
                   >
                     {selfNet > 0.01
-                      ? `Receive ${formatINR(selfNet, hideAmounts, decimals, curSymbol)}`
+                      ? `Get ${formatINR(selfNet, hideAmounts, decimals, curSymbol)}`
                       : selfNet < -0.01
-                      ? `Pay ${formatINR(Math.abs(selfNet), hideAmounts, decimals, curSymbol)}`
+                      ? `Give ${formatINR(Math.abs(selfNet), hideAmounts, decimals, curSymbol)}`
                       : 'Settled'}
                   </span>
                 </button>
@@ -1358,48 +1508,207 @@ export function SplitsSection({
         </div>
       )}
 
-      {/* Modal: Join Shared Group by Code */}
+      {/* Modal: Join Shared Group by Code (Lookup + Identity Confirmation Prompt) */}
       {joinOpen &&
         typeof document !== 'undefined' &&
         createPortal(
         <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
-          <div className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-6 shadow-2xl animate-sheet-up overflow-x-hidden">
+          <div className="w-full sm:max-w-md max-h-[85dvh] overflow-y-auto overflow-x-hidden rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-6 shadow-2xl animate-sheet-up">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="font-display text-base font-bold">Join Live Shared Group</h3>
-              <button type="button" onClick={() => setJoinOpen(false)} className="p-1.5 text-[#647084]">
+              <h3 className="font-display text-base font-bold text-[#141923] dark:text-white">
+                Join Live Shared Split
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setJoinOpen(false);
+                  setLookupPreview(null);
+                  setJoinError(null);
+                }}
+                className="p-2 text-[#647084]"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <p className="text-xs text-[#647084] dark:text-[#9AA5B8] mb-3">
-              Enter the 6-character invite code shared by your friend (requires Cloud Sync sign-in).
-            </p>
-            <form onSubmit={handleJoinSubmit} className="space-y-3">
-              <input
-                type="text"
-                required
-                value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                placeholder="e.g. A7K9P2"
-                className="w-full px-4 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-sm font-bold tracking-widest uppercase outline-none"
-              />
-              {joinMsg && (
-                <p className="text-xs text-[#2D755C] dark:text-[#84D1B5] bg-[#E6F4EE] dark:bg-[#1E332B] px-3 py-2 rounded-xl">
-                  {joinMsg}
+
+            {!isSignedIn ? (
+              <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
+                Please sign in via Cloud Sync first so your splits stay synchronized across phones.
+              </p>
+            ) : !lookupPreview ? (
+              <form onSubmit={handleLookupSubmit} className="space-y-3">
+                <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
+                  Enter the 6-character invite code shared by your friend. You will choose your name before joining.
                 </p>
-              )}
-              <button
-                type="submit"
-                className="w-full py-3 rounded-2xl accent-btn text-sm font-semibold flex items-center justify-center gap-1.5"
-              >
-                <Copy className="w-4 h-4" /> Join Group Live
-              </button>
-            </form>
+                <input
+                  type="text"
+                  required
+                  value={joinCode}
+                  onChange={(e) => {
+                    setJoinCode(e.target.value.toUpperCase());
+                    setJoinError(null);
+                  }}
+                  placeholder="e.g. CKHD68"
+                  className="w-full px-4 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-sm font-bold tracking-widest uppercase outline-none"
+                />
+                {joinError && (
+                  <p className="text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 rounded-xl">
+                    {joinError}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={lookupLoading}
+                  className="w-full py-3 rounded-2xl accent-btn text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
+                >
+                  <Search className="w-4 h-4" />
+                  {lookupLoading ? 'Checking code...' : 'Find Split'}
+                </button>
+              </form>
+            ) : (
+              <div className="space-y-4">
+                <div className="p-3.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] flex items-center gap-3">
+                  <span className="text-2xl">{lookupPreview.avatar_emoji}</span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#141923] dark:text-white truncate">
+                      {lookupPreview.name}
+                    </p>
+                    <p className="text-xs text-[#586377] dark:text-[#A6B1C4]">
+                      Created by <strong>{lookupPreview.creator_name}</strong> •{' '}
+                      {lookupPreview.is_direct_person
+                        ? '1-on-1 Split'
+                        : lookupPreview.group_type === 'trip'
+                        ? 'Trip'
+                        : 'Group'}
+                    </p>
+                  </div>
+                </div>
+
+                {lookupPreview.is_owner ? (
+                  <p className="text-xs text-[#2D755C] dark:text-[#84D1B5] bg-[#E6F4EE] dark:bg-[#1E332B] px-3 py-2.5 rounded-xl">
+                    You are the creator of this split workspace.
+                  </p>
+                ) : lookupPreview.already_joined ? (
+                  <p className="text-xs text-[#2D755C] dark:text-[#84D1B5] bg-[#E6F4EE] dark:bg-[#1E332B] px-3 py-2.5 rounded-xl">
+                    You have already joined this split!
+                  </p>
+                ) : lookupPreview.is_direct_person ? (
+                  <div className="p-3.5 rounded-2xl bg-[#E6F4EE]/70 dark:bg-[#1E332B]/70 border border-[#5EA38C]/30 space-y-1.5">
+                    <p className="text-xs font-semibold text-[#256750] dark:text-[#84D1B5] flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                      Confirm your saved 1-on-1 name
+                    </p>
+                    <p className="text-xs text-[#141923] dark:text-white">
+                      {lookupPreview.creator_name} saved your name as{' '}
+                      <strong>
+                        “
+                        {lookupPreview.members.find((m) => m.id === selectedJoinMemberId)?.name ??
+                          lookupPreview.name}
+                        ”
+                      </strong>
+                      . No duplicate entry will be added.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-[#586377] dark:text-[#A6B1C4]">
+                      Select your name from {lookupPreview.creator_name}’s list:
+                    </p>
+                    <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+                      {lookupPreview.members
+                        .filter((m) => m.id !== 'me' && !m.isSelf)
+                        .map((m) => {
+                          const disabled = Boolean(m.claimed && !m.claimedByMe);
+                          const selected = selectedJoinMemberId === m.id;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              disabled={disabled}
+                              onClick={() => setSelectedJoinMemberId(m.id)}
+                              className={`w-full px-3.5 py-2.5 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2 border transition ${
+                                selected
+                                  ? 'btn-soft border-[var(--accent-primary)]'
+                                  : disabled
+                                  ? 'bg-[#F5F7FC]/50 dark:bg-[#1F2636]/50 text-[#9AA5B8] border-transparent opacity-60 cursor-not-allowed'
+                                  : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#141923] dark:text-white border-transparent'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2">
+                                <span>{m.emoji ?? '🧑'}</span>
+                                <span>{m.name}</span>
+                              </span>
+                              <span className="text-xs">
+                                {disabled ? 'Already joined' : selected ? 'Selected ✓' : 'Select'}
+                              </span>
+                            </button>
+                          );
+                        })}
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedJoinMemberId('__NEW__')}
+                        className={`w-full px-3.5 py-2.5 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2 border transition ${
+                          selectedJoinMemberId === '__NEW__'
+                            ? 'btn-soft border-[var(--accent-primary)]'
+                            : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#586377] dark:text-[#A6B1C4] border-transparent'
+                        }`}
+                      >
+                        <span>+ My name isn’t listed (Join as {settings.displayName})</span>
+                        <span>{selectedJoinMemberId === '__NEW__' ? 'Selected ✓' : ''}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {joinError && (
+                  <p className="text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 rounded-xl">
+                    {joinError}
+                  </p>
+                )}
+                {joinMsg && (
+                  <p className="text-xs text-[#2D755C] dark:text-[#84D1B5] bg-[#E6F4EE] dark:bg-[#1E332B] px-3 py-2 rounded-xl">
+                    {joinMsg}
+                  </p>
+                )}
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLookupPreview(null);
+                      setJoinError(null);
+                    }}
+                    className="px-4 py-3 btn-ghost text-xs font-semibold"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    disabled={joinSubmitting}
+                    onClick={() => void handleConfirmJoin()}
+                    className="flex-1 py-3 rounded-2xl accent-btn text-sm font-semibold disabled:opacity-60"
+                  >
+                    {joinSubmitting
+                      ? 'Joining...'
+                      : lookupPreview.is_owner || lookupPreview.already_joined
+                      ? 'Open Split'
+                      : lookupPreview.is_direct_person
+                      ? `Confirm & Join as ${
+                          lookupPreview.members.find((m) => m.id === selectedJoinMemberId)?.name ??
+                          lookupPreview.name
+                        }`
+                      : 'Confirm & Join'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>,
         document.body
       )}
 
-      {/* Modal: New / Edit Trip, Person, or Group */}
+      {/* Modal: New / Edit Trip, Person, or Group (Creator Full Authority) */}
       {groupModalOpen &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -1469,13 +1778,66 @@ export function SplitsSection({
                 />
               ) : (
                 <>
-                  <input
-                    type="text"
-                    value={otherMembersText}
-                    onChange={(e) => setOtherMembersText(e.target.value)}
-                    placeholder="Members (comma separated: Karthik, Divya, Rohan)"
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs outline-none"
-                  />
+                  {/* Interactive Creator Member Manager */}
+                  <div className="p-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] space-y-2.5">
+                    <span className="block text-xs font-semibold text-[#586377] dark:text-[#A6B1C4]">
+                      Members (Creator controls add / rename / remove)
+                    </span>
+
+                    <div className="px-3 py-2 rounded-xl bg-white/75 dark:bg-[#161B26] text-xs font-semibold flex items-center justify-between">
+                      <span>🧑 You (Creator)</span>
+                      <span className="text-xs text-[#5EA38C]">Admin</span>
+                    </div>
+
+                    {memberDrafts.map((m) => (
+                      <div key={m.id} className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={m.name}
+                          onChange={(e) =>
+                            setMemberDrafts((prev) =>
+                              prev.map((x) => (x.id === m.id ? { ...x, name: e.target.value } : x))
+                            )
+                          }
+                          className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#161B26] text-xs font-medium outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMemberDrafts((prev) => prev.filter((x) => x.id !== m.id))
+                          }
+                          className="min-w-10 min-h-10 p-2 btn-danger flex items-center justify-center shrink-0"
+                          title={`Remove ${m.name}`}
+                          aria-label={`Remove ${m.name}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+
+                    <div className="flex gap-2 pt-0.5">
+                      <input
+                        type="text"
+                        value={newMemberName}
+                        onChange={(e) => setNewMemberName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            addDraftMember();
+                          }
+                        }}
+                        placeholder="Add person name (e.g. Karthik)"
+                        className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#161B26] text-xs outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={addDraftMember}
+                        className="px-3 py-2 btn-soft text-xs font-semibold flex items-center gap-1 shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Add
+                      </button>
+                    </div>
+                  </div>
 
                   <input
                     type="number"
@@ -1728,24 +2090,22 @@ export function SplitsSection({
 
                 {(splitType === 'exact' || splitType === 'percent') && (
                   <div className="mt-2.5 space-y-2 p-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
-                    {activeGroup.members
-                      .filter((m) => includedIds.includes(m.id))
-                      .map((m) => (
-                        <div key={m.id} className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-medium">{m.name}</span>
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={customValues[m.id] ?? ''}
-                            onChange={(e) => {
-                              setCustomValues((prev) => ({ ...prev, [m.id]: e.target.value }));
-                              setSplitValidationErr(null);
-                            }}
-                            placeholder={splitType === 'percent' ? '%' : '₹'}
-                            className="w-24 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#161B26] text-xs outline-none"
-                          />
-                        </div>
-                      ))}
+                    {activeGroup.members.map((m) => (
+                      <div key={m.id} className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium">{m.name}</span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={customValues[m.id] ?? ''}
+                          onChange={(e) => {
+                            setCustomValues((prev) => ({ ...prev, [m.id]: e.target.value }));
+                            setSplitValidationErr(null);
+                          }}
+                          placeholder={splitType === 'percent' ? '%' : curSymbol}
+                          className="w-24 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#161B26] text-xs outline-none"
+                        />
+                      </div>
+                    ))}
                   </div>
                 )}
 

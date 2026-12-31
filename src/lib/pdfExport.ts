@@ -321,7 +321,7 @@ export function exportSplitReportPdf(
   doc.setFontSize(9);
   doc.text('Member', left + 8, y);
   doc.text('Paid', left + 220, y, { align: 'right' });
-  doc.text('Share Owed', left + 350, y, { align: 'right' });
+  doc.text('Share Amount', left + 350, y, { align: 'right' });
   doc.text('Net Balance', right - 8, y, { align: 'right' });
   y += 16;
   doc.setFont('helvetica', 'normal');
@@ -354,12 +354,12 @@ export function exportSplitReportPdf(
   doc.setFontSize(10);
   doc.setFont('helvetica', 'normal');
   if (summary.settlements.length === 0) {
-    doc.text(`All balances are settled (${formatMoneyPdf(0, currencySymbol)}).`, left + 8, y);
+    doc.text(`All settled (${formatMoneyPdf(0, currencySymbol)} pending).`, left + 8, y);
     y += 16;
   } else {
     for (const s of summary.settlements) {
       ensureSpace(16);
-      doc.text(`${s.fromName} owes ${s.toName}: ${formatMoneyPdf(s.amount, currencySymbol)}`, left + 8, y);
+      doc.text(`${s.fromName} needs to give ${s.toName}: ${formatMoneyPdf(s.amount, currencySymbol)}`, left + 8, y);
       y += 16;
     }
   }
