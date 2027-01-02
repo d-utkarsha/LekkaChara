@@ -106,6 +106,7 @@ export function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [joinBanner, setJoinBanner] = useState<string | null>(null);
+  const [inspectCategory, setInspectCategory] = useState<string | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -116,10 +117,19 @@ export function App() {
         (store.settings.themePreference === 'system' &&
           window.matchMedia('(prefers-color-scheme: dark)').matches);
       root.classList.toggle('dark', dark);
+      root.setAttribute('data-splash-accent', store.settings.accentPreset);
       root.style.setProperty('--accent-primary', preset.primary);
       root.style.setProperty('--accent-hover', preset.hover);
       root.style.setProperty('--accent-soft', dark ? preset.darkSoftBg : preset.softBg);
       root.style.setProperty('--accent-ink', dark ? preset.darkSoftText : preset.softText);
+      try {
+        localStorage.setItem(
+          'lekkachara_splash_theme',
+          JSON.stringify({ dark, accent: store.settings.accentPreset })
+        );
+      } catch {
+        // Ignore storage errors
+      }
     };
     applyTheme();
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -557,23 +567,23 @@ export function App() {
       {/* Main Content Area */}
       <div className="flex-1 md:pl-64 flex flex-col min-h-dvh">
         {/* Mobile Frosted Header */}
-        <header className="md:hidden sticky top-0 z-30 bg-[#F5F7FC]/88 dark:bg-[#0D1017]/88 backdrop-blur-xl px-4 py-3 flex items-center justify-between border-b border-black/5 dark:border-white/5">
+        <header className="md:hidden sticky top-0 z-30 bg-[#F5F7FC]/88 dark:bg-[#0D1017]/88 backdrop-blur-xl px-3 sm:px-4 py-3 flex items-center justify-between gap-2 border-b border-black/5 dark:border-white/5">
           <div className="flex items-center gap-2 min-w-0">
             <img src="./icon-192.png" alt={APP_NAME} className="w-8 h-8 rounded-xl shadow-xs shrink-0" />
             <div className="min-w-0">
-              <span className="font-serif-display text-base font-bold block leading-tight truncate">{APP_NAME}</span>
-              <span className="font-label text-[11px] text-[#586377] dark:text-[#A6B1C4] block leading-tight whitespace-nowrap truncate">
+              <span className="font-serif-display text-base font-bold block leading-tight">{APP_NAME}</span>
+              <span className="font-label text-[10px] sm:text-[11px] text-[#586377] dark:text-[#A6B1C4] block leading-tight whitespace-nowrap">
                 Daily lekkha, effortless
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
               onClick={handleGlobalUndo}
               disabled={store.undoHistory.length === 0}
-              className={`p-2 rounded-full shadow-xs transition tactile-press ${
+              className={`p-1.5 sm:p-2 rounded-full shadow-xs transition tactile-press ${
                 store.undoHistory.length > 0
                   ? 'bg-[#FFF5DF] dark:bg-[#382F1B] text-[#A66E12] dark:text-[#F5CC7A]'
                   : 'bg-white dark:bg-[#161B26] text-[#9AA5B8] opacity-60'
@@ -590,7 +600,7 @@ export function App() {
               type="button"
               onClick={handleGlobalRefresh}
               disabled={store.syncing || !store.user}
-              className="p-2 rounded-full bg-white dark:bg-[#161B26] text-[#586377] dark:text-[#A6B1C4] shadow-xs tactile-press disabled:opacity-50"
+              className="p-1.5 sm:p-2 rounded-full bg-white dark:bg-[#161B26] text-[#586377] dark:text-[#A6B1C4] shadow-xs tactile-press disabled:opacity-50"
               title="Global Refresh (sync all data)"
               aria-label="Global refresh"
             >
@@ -603,7 +613,7 @@ export function App() {
             <button
               type="button"
               onClick={() => store.updateSettings({ hideAmounts: !store.settings.hideAmounts })}
-              className="p-2 rounded-full bg-white dark:bg-[#161B26] text-[#647084] shadow-xs"
+              className="p-1.5 sm:p-2 rounded-full bg-white dark:bg-[#161B26] text-[#647084] shadow-xs"
               title="Toggle privacy mode"
             >
               {store.settings.hideAmounts ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -612,7 +622,7 @@ export function App() {
             <button
               type="button"
               onClick={() => (store.user ? setActiveTab('settings') : setAuthOpen(true))}
-              className="px-2.5 py-1.5 rounded-full bg-white dark:bg-[#161B26] text-[11px] font-semibold flex items-center gap-1 shadow-xs"
+              className="px-2 sm:px-2.5 py-1.5 rounded-full bg-white dark:bg-[#161B26] text-[11px] font-semibold flex items-center gap-1 shadow-xs"
             >
               {store.user ? (
                 <>
@@ -630,7 +640,7 @@ export function App() {
             <button
               type="button"
               onClick={() => switchTab('settings')}
-              className={`p-2 rounded-full shadow-xs ${
+              className={`p-1.5 sm:p-2 rounded-full shadow-xs ${
                 activeTab === 'settings'
                   ? 'accent-soft-pill'
                   : 'bg-white dark:bg-[#161B26] text-[#647084]'
@@ -700,6 +710,8 @@ export function App() {
                 onChangeYM={setSelectedYM}
                 budgetConfig={budgetConfig}
                 settings={store.settings}
+                initialCatFilter={inspectCategory}
+                onClearInitialCatFilter={() => setInspectCategory(null)}
                 onOpenAdd={openNewAdd}
                 onEdit={(exp) => {
                   playModalOpenChime(store.settings.soundEffects);
@@ -744,6 +756,16 @@ export function App() {
               onChangeYM={setSelectedYM}
               budgetConfig={budgetConfig}
               settings={store.settings}
+              onInspectCategory={(catName) => {
+                setInspectCategory(catName);
+                setWidgetMode(false);
+                setActiveTab('expenses');
+              }}
+              onInspectMonth={(ym) => {
+                setSelectedYM(ym);
+                setWidgetMode(false);
+                setActiveTab('expenses');
+              }}
             />
             </div>
           )}

@@ -420,14 +420,14 @@ export function OnboardingGuideModal({
                       ? 'bg-[#E6F4EE] text-[#2D755C] dark:bg-[#1E332B] dark:text-[#84D1B5]'
                       : inviteBadgeStage === 1
                       ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
-                      : 'accent-soft-pill'
+                      : 'bg-[#EEF2F7] text-[#586377] dark:bg-[#222938] dark:text-[#A6B1C4]'
                   }`}
                 >
                   {inviteBadgeStage === 2
                     ? 'Accepted (Green)'
                     : inviteBadgeStage === 1
                     ? 'Invited (Yellow)'
-                    : 'Not Shared (Accent)'}
+                    : 'Not Shared (Grey)'}
                 </button>
               </div>
             )}

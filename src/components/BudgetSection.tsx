@@ -252,25 +252,25 @@ export function BudgetSection({
         </div>
 
         {/* Moved from Expenses: Daily | Extra | Grand Total */}
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/85 p-3 sm:p-3.5 border border-[#BCE2D2]/60 dark:border-transparent flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate block">
+        <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+          <div className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/85 px-2.5 py-3 sm:p-3.5 border border-[#BCE2D2]/60 dark:border-transparent flex flex-col justify-between min-w-0">
+            <span className="font-label text-[11px] sm:text-xs font-bold text-[#256750] dark:text-[#84D1B5] whitespace-nowrap block">
               Daily
             </span>
             <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
               {formatINR(stats.regularSpent, hideAmounts, decimals, sym)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#EFEAFF]/95 dark:bg-[#2B2542]/85 p-3 sm:p-3.5 border border-[#D4C8FA]/60 dark:border-transparent flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
+          <div className="rounded-2xl bg-[#EFEAFF]/95 dark:bg-[#2B2542]/85 px-2.5 py-3 sm:p-3.5 border border-[#D4C8FA]/60 dark:border-transparent flex flex-col justify-between min-w-0">
+            <span className="font-label text-[11px] sm:text-xs font-bold text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap block">
               Extra
             </span>
             <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
               {formatINR(stats.extraSpent, hideAmounts, decimals, sym)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/85 p-3 sm:p-3.5 border border-[#C3DCFC]/60 dark:border-transparent flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate block">
+          <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/85 px-2.5 py-3 sm:p-3.5 border border-[#C3DCFC]/60 dark:border-transparent flex flex-col justify-between min-w-0">
+            <span className="font-label text-[11px] sm:text-xs font-bold text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap block">
               Total
             </span>
             <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
@@ -279,11 +279,42 @@ export function BudgetSection({
           </div>
         </div>
 
+        {/* Today's Spend Card (directly above Max Allowed / Day) */}
+        <div className="rounded-2xl bg-gradient-to-r from-[#FFEFE6] via-[#FFF6F0] to-[#FFEAF1] dark:from-[#2F211B] dark:via-[#2A1F24] dark:to-[#332028] p-4 border border-[#F7CBB2]/60 dark:border-[#FFB08A]/20 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="font-label text-xs font-bold uppercase tracking-wider text-[#A84D24] dark:text-[#FFB08A] block">
+              Today’s Spend
+            </span>
+            <p className="font-num text-[clamp(1.35rem,4.5vw,1.8rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-1.5">
+              {formatINR(stats.todaySpent, hideAmounts, decimals, sym)}
+            </p>
+          </div>
+          <div className="text-left sm:text-right">
+            <span
+              className={`inline-flex items-center px-2.5 py-1 rounded-full font-label text-xs font-bold ${
+                stats.todaySpent <= stats.todayDailyAllowance + 0.01
+                  ? 'bg-[#E6F4EE] text-[#256750] dark:bg-[#1E332B] dark:text-[#84D1B5]'
+                  : 'bg-[#FFEAF1] text-[#A8385E] dark:bg-[#3B222C] dark:text-[#FF9EBF]'
+              }`}
+            >
+              {stats.todaySpent <= stats.todayDailyAllowance + 0.01
+                ? 'Within daily safe limit'
+                : 'Above today’s limit'}
+            </span>
+            <p className="text-xs font-medium text-[#A84D24]/90 dark:text-[#FFB08A]/90 mt-1">
+              Remaining today:{' '}
+              <strong className="font-num">
+                {formatINR(stats.maxAllowedPerDay, hideAmounts, decimals, sym)}
+              </strong>
+            </p>
+          </div>
+        </div>
+
         {/* Highlighted Max Allowed / Day & Actual Daily Average */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="rounded-2xl bg-gradient-to-br from-[#E6F4EE] via-[#EFF9F5] to-[#E8F2FF] dark:from-[#182E26] dark:via-[#192829] dark:to-[#1A2538] p-4 border border-[#5EA38C]/35 dark:border-[#84D1B5]/25 flex flex-col justify-between min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] truncate">
+              <span className="font-label text-xs font-bold uppercase tracking-wider text-[#256750] dark:text-[#84D1B5]">
                 Max Allowed / Day
               </span>
               <Sparkles className="w-4 h-4 text-[#5EA38C] shrink-0" />
@@ -298,7 +329,7 @@ export function BudgetSection({
 
           <div className="rounded-2xl bg-gradient-to-br from-[#E8F2FF] via-[#F2F6FF] to-[#EFEAFF] dark:from-[#1A263A] dark:via-[#1D243A] dark:to-[#241E38] p-4 border border-[#6E9FE0]/35 dark:border-[#8FC0FF]/25 flex flex-col justify-between min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] truncate">
+              <span className="font-label text-xs font-bold uppercase tracking-wider text-[#25589E] dark:text-[#8FC0FF]">
                 Actual Daily Average
               </span>
               <span

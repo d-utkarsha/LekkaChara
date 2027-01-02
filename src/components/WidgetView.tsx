@@ -173,17 +173,17 @@ export function WidgetView({
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-2xl bg-[#2F211B] p-3 flex flex-col justify-center items-center text-center min-w-0 h-24">
-              <span className="text-[11px] font-medium text-[#FFB08A] whitespace-nowrap truncate">
+            <div className="rounded-2xl bg-[#2F211B] p-2.5 flex flex-col justify-center items-center text-center min-w-0 h-24">
+              <span className="text-[11px] font-medium text-[#FFB08A] whitespace-nowrap">
                 Today&apos;s Spend
               </span>
-              <p className="font-num text-[clamp(1.05rem,4vw,1.3rem)] font-bold tabular-nums leading-none whitespace-nowrap text-white mt-2">
+              <p className="font-num text-[clamp(1rem,4vw,1.25rem)] font-bold tabular-nums leading-none whitespace-nowrap text-white mt-2">
                 {formatINR(stats.todaySpent, hide, dec, sym)}
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#1E332B] p-3 flex flex-col justify-center items-center text-center min-w-0 h-24">
-              <span className="text-[11px] font-medium text-[#84D1B5] whitespace-nowrap truncate">
+            <div className="rounded-2xl bg-[#1E332B] p-2.5 flex flex-col justify-center items-center text-center min-w-0 h-24">
+              <span className="text-[11px] font-medium text-[#84D1B5] whitespace-nowrap">
                 Max Allowed
               </span>
               <p className="font-num text-[clamp(1.05rem,4vw,1.3rem)] font-bold tabular-nums leading-none whitespace-nowrap text-white mt-2">
@@ -244,18 +244,18 @@ export function WidgetView({
             </button>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 items-center">
-            <div className="rounded-2xl bg-[#2F211B] px-2.5 py-2.5 flex flex-col justify-between min-w-0 h-16">
-              <span className="text-[10px] font-medium text-[#FFB08A] whitespace-nowrap truncate">
+          <div className="grid grid-cols-[1.15fr_1.15fr_0.85fr_0.85fr] gap-1.5 sm:gap-2 items-center">
+            <div className="rounded-2xl bg-[#2F211B] px-2 py-2.5 flex flex-col justify-between min-w-0 h-16">
+              <span className="text-[10px] font-medium text-[#FFB08A] whitespace-nowrap leading-tight">
                 Today&apos;s Spend
               </span>
-              <p className="font-num text-[clamp(0.85rem,3vw,1.05rem)] font-bold tabular-nums leading-none whitespace-nowrap text-white">
+              <p className="font-num text-[clamp(0.82rem,3vw,1.02rem)] font-bold tabular-nums leading-none whitespace-nowrap text-white">
                 {formatINR(stats.todaySpent, hide, dec, sym)}
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#1E332B] px-2.5 py-2.5 flex flex-col justify-between min-w-0 h-16">
-              <span className="text-[10px] font-medium text-[#84D1B5] whitespace-nowrap truncate">
+            <div className="rounded-2xl bg-[#1E332B] px-2 py-2.5 flex flex-col justify-between min-w-0 h-16">
+              <span className="text-[10px] font-medium text-[#84D1B5] whitespace-nowrap leading-tight">
                 Max Allowed
               </span>
               <p className="font-num text-[clamp(0.85rem,3vw,1.05rem)] font-bold tabular-nums leading-none whitespace-nowrap text-white">

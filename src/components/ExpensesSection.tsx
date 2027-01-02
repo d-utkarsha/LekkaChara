@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   ClipboardPaste,
@@ -11,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { PASTEL_STYLES } from '../lib/constants';
+import { PASTEL_STYLES, PAYMENT_METHODS } from '../lib/constants';
 import {
   computeMonthBudgetStats,
   formatDateDMY,
@@ -30,6 +30,8 @@ interface ExpensesSectionProps {
   onChangeYM: (ym: string) => void;
   budgetConfig: MonthlyBudget;
   settings: AppSettings;
+  initialCatFilter?: string | null;
+  onClearInitialCatFilter?: () => void;
   onOpenAdd: (prefill?: Partial<Omit<Expense, 'id' | 'createdAt'>>) => void;
   onEdit: (expense: Expense) => void;
   onDelete: (id: string) => void;
@@ -45,6 +47,8 @@ export function ExpensesSection({
   onChangeYM,
   budgetConfig,
   settings,
+  initialCatFilter,
+  onClearInitialCatFilter,
   onOpenAdd,
   onEdit,
   onDelete,
@@ -53,11 +57,23 @@ export function ExpensesSection({
   getReceiptSignedUrl,
 }: ExpensesSectionProps) {
   const [search, setSearch] = useState('');
-  const [catFilter, setCatFilter] = useState<string>('All');
+  const [catFilter, setCatFilter] = useState<string>(() => initialCatFilter || 'All');
   const [typeFilter, setTypeFilter] = useState<'all' | 'daily' | 'extra'>('all');
+  const [methodFilter, setMethodFilter] = useState<string>('All');
   const [showCalendar, setShowCalendar] = useState(false);
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!initialCatFilter) return;
+    const target = initialCatFilter;
+    const timer = window.setTimeout(() => {
+      setCatFilter(target);
+      setSelectedDay(null);
+      onClearInitialCatFilter?.();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [initialCatFilter, onClearInitialCatFilter]);
 
   const decimals = settings.showDecimals ? 2 : 0;
   const hideAmounts = settings.hideAmounts;
@@ -95,6 +111,14 @@ export function ExpensesSection({
 
   const dailyTarget = budgetStats.targetDaily;
 
+  const paymentMethodOptions = useMemo(() => {
+    const set = new Set<string>(PAYMENT_METHODS);
+    for (const e of monthExpenses) {
+      if (e.paymentMethod) set.add(e.paymentMethod);
+    }
+    return Array.from(set);
+  }, [monthExpenses]);
+
   const filteredExpenses = useMemo(() => {
     const q = search.trim().toLowerCase();
     return monthExpenses
@@ -102,6 +126,7 @@ export function ExpensesSection({
         if (catFilter !== 'All' && e.categoryName !== catFilter) return false;
         if (typeFilter === 'daily' && e.isExtra) return false;
         if (typeFilter === 'extra' && !e.isExtra) return false;
+        if (methodFilter !== 'All' && e.paymentMethod !== methodFilter) return false;
         if (selectedDay !== null && Number(e.expenseDate.slice(8, 10)) !== selectedDay) return false;
         if (q) {
           const hay = `${e.categoryName} ${e.note} ${e.paymentMethod} ${e.tags.join(' ')}`.toLowerCase();
@@ -110,7 +135,7 @@ export function ExpensesSection({
         return true;
       })
       .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate) || b.createdAt.localeCompare(a.createdAt));
-  }, [monthExpenses, catFilter, typeFilter, selectedDay, search]);
+  }, [monthExpenses, catFilter, typeFilter, methodFilter, selectedDay, search]);
 
   const groupedByDate = useMemo(() => {
     const groups: { date: string; items: Expense[]; total: number }[] = [];
@@ -214,9 +239,9 @@ export function ExpensesSection({
         </div>
 
         {/* Clean 3-Card Strip: Today's Spend | Max Allowed | Daily Avg */}
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="rounded-2xl bg-[#FFEFE6]/95 dark:bg-[#2F211B]/90 p-3 sm:p-3.5 border border-[#F7CBB2]/50 dark:border-transparent flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[#A84D24] dark:text-[#FFB08A] whitespace-nowrap truncate block">
+        <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+          <div className="rounded-2xl bg-[#FFEFE6]/95 dark:bg-[#2F211B]/90 px-2 py-3 sm:p-3.5 border border-[#F7CBB2]/50 dark:border-transparent flex flex-col justify-between min-w-0">
+            <span className="font-label text-[11px] sm:text-xs font-bold leading-tight text-[#A84D24] dark:text-[#FFB08A] whitespace-nowrap block">
               Today’s Spend
             </span>
             <p className="font-num text-[clamp(0.95rem,3.6vw,1.3rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
@@ -230,31 +255,31 @@ export function ExpensesSection({
               playPopTick(settings.soundEffects);
               onJumpToBudget();
             }}
-            className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/90 p-3 sm:p-3.5 border border-[#BCE2D2]/50 dark:border-transparent flex flex-col justify-between min-w-0 text-left hover:opacity-90 tactile-press"
+            className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/90 px-2 py-3 sm:p-3.5 border border-[#BCE2D2]/50 dark:border-transparent flex flex-col justify-between min-w-0 text-left hover:opacity-90 tactile-press"
             title="Open Budget details"
           >
-            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate block w-full">
+            <span className="font-label text-[11px] sm:text-xs font-bold leading-tight text-[#256750] dark:text-[#84D1B5] whitespace-nowrap block w-full">
               Max Allowed
             </span>
             <div className="mt-2 w-full">
               <p className="font-num text-[clamp(0.95rem,3.6vw,1.3rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white">
                 {formatINR(budgetStats.maxAllowedPerDay, hideAmounts, decimals, sym)}
               </p>
-              <span className="text-[10px] font-medium text-[#256750]/80 dark:text-[#84D1B5]/80 block truncate mt-0.5">
+              <span className="text-[10.5px] font-medium text-[#256750]/85 dark:text-[#84D1B5]/85 block mt-0.5">
                 left today
               </span>
             </div>
           </button>
 
-          <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/90 p-3 sm:p-3.5 border border-[#C3DCFC]/50 dark:border-transparent flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate block">
+          <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/90 px-2 py-3 sm:p-3.5 border border-[#C3DCFC]/50 dark:border-transparent flex flex-col justify-between min-w-0">
+            <span className="font-label text-[11px] sm:text-xs font-bold leading-tight text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap block">
               Daily Avg
             </span>
             <div className="mt-2">
               <p className="font-num text-[clamp(0.95rem,3.6vw,1.3rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white">
                 {formatINR(budgetStats.dailyAverage, hideAmounts, decimals, sym)}
               </p>
-              <span className="text-[10px] font-medium text-[#25589E]/80 dark:text-[#8FC0FF]/80 block truncate mt-0.5">
+              <span className="text-[10.5px] font-medium text-[#25589E]/85 dark:text-[#8FC0FF]/85 block mt-0.5">
                 goal {formatINR(budgetStats.targetDaily, hideAmounts, 0, sym)}
               </span>
             </div>
@@ -351,8 +376,8 @@ export function ExpensesSection({
 
       {/* Search & Filters */}
       <div className="space-y-2.5">
-        <div className="flex gap-2">
-          <div className="relative flex-1">
+        <div className="flex flex-wrap gap-2">
+          <div className="relative flex-1 min-w-[160px]">
             <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#586377]" />
             <input
               type="text"
@@ -363,6 +388,7 @@ export function ExpensesSection({
             />
           </div>
           <select
+            aria-label="Filter by expense type"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as 'all' | 'daily' | 'extra')}
             className="px-3 py-2.5 rounded-2xl bg-white dark:bg-[#161B26] text-xs font-semibold outline-none border border-black/[0.06] dark:border-white/[0.08]"
@@ -370,6 +396,22 @@ export function ExpensesSection({
             <option value="all">All Types</option>
             <option value="daily">Daily Only</option>
             <option value="extra">Extra Only</option>
+          </select>
+          <select
+            aria-label="Filter by payment method"
+            value={methodFilter}
+            onChange={(e) => {
+              playPopTick(settings.soundEffects);
+              setMethodFilter(e.target.value);
+            }}
+            className="px-3 py-2.5 rounded-2xl bg-white dark:bg-[#161B26] text-xs font-semibold outline-none border border-black/[0.06] dark:border-white/[0.08]"
+          >
+            <option value="All">All Payments</option>
+            {paymentMethodOptions.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
           </select>
         </div>
 

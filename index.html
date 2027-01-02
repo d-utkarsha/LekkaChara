@@ -21,7 +21,38 @@
     <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>LekkaChara — Your daily lekkha, made effortless</title>
+    <script>
+      try {
+        var st = JSON.parse(localStorage.getItem('lekkachara_splash_theme') || '{}');
+        if (st && st.dark) document.documentElement.classList.add('dark');
+        if (st && st.accent) document.documentElement.setAttribute('data-splash-accent', st.accent);
+      } catch (e) {}
+    </script>
     <style>
+      :root {
+        --sp-1: rgba(94, 163, 140, 0.36);
+        --sp-2: rgba(91, 143, 214, 0.34);
+        --sp-3: rgba(138, 118, 209, 0.28);
+        --sp-grad: linear-gradient(135deg, #34d399, #38bdf8, #a78bfa, #5ea38c);
+      }
+      html[data-splash-accent="sky"] {
+        --sp-1: rgba(91, 143, 214, 0.42);
+        --sp-2: rgba(56, 189, 248, 0.36);
+        --sp-3: rgba(129, 140, 248, 0.30);
+        --sp-grad: linear-gradient(135deg, #38bdf8, #3b82f6, #6366f1, #2dd4bf);
+      }
+      html[data-splash-accent="lavender"] {
+        --sp-1: rgba(138, 118, 209, 0.42);
+        --sp-2: rgba(244, 114, 182, 0.32);
+        --sp-3: rgba(96, 165, 250, 0.32);
+        --sp-grad: linear-gradient(135deg, #a78bfa, #8b5cf6, #f472b6, #60a5fa);
+      }
+      html[data-splash-accent="peach"] {
+        --sp-1: rgba(224, 127, 90, 0.42);
+        --sp-2: rgba(251, 191, 36, 0.32);
+        --sp-3: rgba(251, 113, 133, 0.32);
+        --sp-grad: linear-gradient(135deg, #fb923c, #f43f5e, #fbbf24, #e07f5a);
+      }
       #app-splash {
         position: fixed;
         inset: 0;
@@ -33,22 +64,29 @@
         padding: 24px;
         overflow: hidden;
         background:
-          radial-gradient(circle at 15% 18%, rgba(167, 243, 208, 0.72) 0%, transparent 45%),
-          radial-gradient(circle at 86% 20%, rgba(191, 219, 254, 0.76) 0%, transparent 48%),
-          radial-gradient(circle at 82% 84%, rgba(221, 214, 254, 0.72) 0%, transparent 48%),
-          radial-gradient(circle at 18% 82%, rgba(254, 215, 170, 0.68) 0%, transparent 46%),
+          radial-gradient(circle at 15% 18%, var(--sp-1) 0%, transparent 48%),
+          radial-gradient(circle at 86% 20%, var(--sp-2) 0%, transparent 48%),
+          radial-gradient(circle at 82% 84%, var(--sp-3) 0%, transparent 48%),
+          radial-gradient(circle at 18% 82%, rgba(254, 215, 170, 0.45) 0%, transparent 46%),
           #f7f9ff;
         color: #141923;
         font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
         transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
       }
+      html.dark #app-splash {
+        background:
+          radial-gradient(circle at 15% 18%, var(--sp-1) 0%, transparent 48%),
+          radial-gradient(circle at 86% 20%, var(--sp-2) 0%, transparent 48%),
+          radial-gradient(circle at 82% 84%, var(--sp-3) 0%, transparent 48%),
+          #0d1017;
+        color: #f8fafc;
+      }
       @media (prefers-color-scheme: dark) {
-        #app-splash {
+        html:not(.dark) #app-splash {
           background:
-            radial-gradient(circle at 15% 18%, rgba(16, 185, 129, 0.30) 0%, transparent 46%),
-            radial-gradient(circle at 86% 20%, rgba(56, 189, 248, 0.28) 0%, transparent 48%),
-            radial-gradient(circle at 82% 84%, rgba(167, 139, 250, 0.30) 0%, transparent 48%),
-            radial-gradient(circle at 18% 82%, rgba(251, 146, 60, 0.24) 0%, transparent 46%),
+            radial-gradient(circle at 15% 18%, var(--sp-1) 0%, transparent 48%),
+            radial-gradient(circle at 86% 20%, var(--sp-2) 0%, transparent 48%),
+            radial-gradient(circle at 82% 84%, var(--sp-3) 0%, transparent 48%),
             #0d1017;
           color: #f8fafc;
         }
@@ -64,7 +102,7 @@
         height: 84px;
         border-radius: 26px;
         padding: 4px;
-        background: linear-gradient(135deg, #34d399, #38bdf8, #a78bfa, #fb7185);
+        background: var(--sp-grad);
         background-size: 240% 240%;
         animation: splashGrad 2.4s ease infinite, splashPop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
         box-shadow: 0 18px 40px -12px rgba(79, 70, 229, 0.32);
@@ -87,13 +125,11 @@
         background-clip: text;
         color: transparent;
       }
-      @media (prefers-color-scheme: dark) {
-        .splash-title {
-          background: linear-gradient(90deg, #6ee7b7, #7dd3fc, #c4b5fd, #f9a8d4);
-          -webkit-background-clip: text;
-          background-clip: text;
-          color: transparent;
-        }
+      html.dark .splash-title {
+        background: linear-gradient(90deg, #6ee7b7, #7dd3fc, #c4b5fd, #f9a8d4);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
       }
       .splash-sub {
         margin: 0 0 20px;
@@ -113,7 +149,7 @@
         width: 55%;
         height: 100%;
         border-radius: 999px;
-        background: linear-gradient(90deg, #10b981, #38bdf8, #a855f7, #f43f5e);
+        background: var(--sp-grad);
         animation: splashSlide 0.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
       }
       @keyframes splashGrad {

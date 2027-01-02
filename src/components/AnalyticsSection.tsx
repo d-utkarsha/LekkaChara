@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import {
   Area,
   AreaChart,
@@ -14,9 +13,10 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { FileSpreadsheet } from 'lucide-react';
+import { ArrowUpRight, FileSpreadsheet } from 'lucide-react';
 import { MONTH_NAMES, PASTEL_STYLES } from '../lib/constants';
 import { formatINR, getDaysInMonth, parseYearMonth } from '../lib/finance';
+import { playPopTick } from '../lib/sound';
 import type { AppSettings, Category, Expense, MonthlyBudget } from '../types';
 import { ExportBar } from './ExportBar';
 import { MonthYearPicker } from './MonthYearPicker';
@@ -28,6 +28,8 @@ interface AnalyticsSectionProps {
   onChangeYM: (ym: string) => void;
   budgetConfig: MonthlyBudget;
   settings: AppSettings;
+  onInspectCategory?: (categoryName: string) => void;
+  onInspectMonth?: (ym: string) => void;
 }
 
 export function AnalyticsSection({
@@ -37,6 +39,8 @@ export function AnalyticsSection({
   onChangeYM,
   budgetConfig,
   settings,
+  onInspectCategory,
+  onInspectMonth,
 }: AnalyticsSectionProps) {
   const { year: activeYear, monthIndex0, label } = parseYearMonth(selectedYM);
 
@@ -44,41 +48,36 @@ export function AnalyticsSection({
   const hideAmounts = settings.hideAmounts;
   const curSymbol = settings.currencySymbol ?? '₹';
 
-  const yearExpenses = useMemo(
-    () => expenses.filter((e) => e.expenseDate.startsWith(String(activeYear))),
-    [expenses, activeYear]
-  );
+  const yearExpenses = expenses.filter((e) => e.expenseDate.startsWith(String(activeYear)));
 
-  const yearSummary = useMemo(() => {
-    const monthlyTotals = MONTH_NAMES.map((name, idx) => {
-      const ym = `${activeYear}-${String(idx + 1).padStart(2, '0')}`;
-      const mExp = yearExpenses.filter((e) => e.expenseDate.startsWith(ym));
-      const daily = mExp.filter((e) => !e.isExtra).reduce((s, e) => s + e.amount, 0);
-      const extra = mExp.filter((e) => e.isExtra).reduce((s, e) => s + e.amount, 0);
-      return {
-        month: name.slice(0, 3),
-        fullName: name,
-        daily: Math.round(daily * 100) / 100,
-        extra: Math.round(extra * 100) / 100,
-        total: Math.round((daily + extra) * 100) / 100,
-      };
-    });
+  const monthlyTotals = MONTH_NAMES.map((name, idx) => {
+    const ym = `${activeYear}-${String(idx + 1).padStart(2, '0')}`;
+    const mExp = yearExpenses.filter((e) => e.expenseDate.startsWith(ym));
+    const daily = mExp.filter((e) => !e.isExtra).reduce((s, e) => s + e.amount, 0);
+    const extra = mExp.filter((e) => e.isExtra).reduce((s, e) => s + e.amount, 0);
+    return {
+      ym,
+      month: name.slice(0, 3),
+      fullName: name,
+      daily: Math.round(daily * 100) / 100,
+      extra: Math.round(extra * 100) / 100,
+      total: Math.round((daily + extra) * 100) / 100,
+    };
+  });
 
-    const totalYear = monthlyTotals.reduce((s, m) => s + m.total, 0);
-    const nonZeroMonths = monthlyTotals.filter((m) => m.total > 0);
-    const avgActiveMonth = nonZeroMonths.length > 0 ? totalYear / nonZeroMonths.length : 0;
+  const totalYear = monthlyTotals.reduce((s, m) => s + m.total, 0);
+  const nonZeroMonths = monthlyTotals.filter((m) => m.total > 0);
+  const avgActiveMonth = nonZeroMonths.length > 0 ? totalYear / nonZeroMonths.length : 0;
 
-    let highest = monthlyTotals[0];
-    let lowest = nonZeroMonths[0] ?? monthlyTotals[0];
-    for (const m of monthlyTotals) {
-      if (m.total > highest.total) highest = m;
-      if (m.total > 0 && m.total < lowest.total) lowest = m;
-    }
+  let highest = monthlyTotals[0];
+  let lowest = nonZeroMonths[0] ?? monthlyTotals[0];
+  for (const m of monthlyTotals) {
+    if (m.total > highest.total) highest = m;
+    if (m.total > 0 && m.total < lowest.total) lowest = m;
+  }
+  const yearSummary = { monthlyTotals, totalYear, avgActiveMonth, highest, lowest };
 
-    return { monthlyTotals, totalYear, avgActiveMonth, highest, lowest };
-  }, [yearExpenses, activeYear]);
-
-  const selectedMonthDailyData = useMemo(() => {
+  const selectedMonthDailyData = (() => {
     const days = getDaysInMonth(activeYear, monthIndex0);
     const byDay = new Map<number, number>();
     for (const e of yearExpenses) {
@@ -91,7 +90,7 @@ export function AnalyticsSection({
       day: i + 1,
       amount: Math.round((byDay.get(i + 1) || 0) * 100) / 100,
     }));
-  }, [yearExpenses, activeYear, monthIndex0, selectedYM, budgetConfig.includeExtra]);
+  })();
 
   const dailyTarget = Math.round(
     (budgetConfig.targetDaily ??
@@ -99,7 +98,7 @@ export function AnalyticsSection({
       100
   ) / 100;
 
-  const categoryData = useMemo(() => {
+  const categoryData = (() => {
     const monthSlice = yearExpenses.filter((e) => e.expenseDate.startsWith(selectedYM));
     const source = monthSlice.length > 0 ? monthSlice : yearExpenses;
     const map = new Map<string, number>();
@@ -120,13 +119,29 @@ export function AnalyticsSection({
         };
       })
       .sort((a, b) => b.value - a.value);
-  }, [yearExpenses, selectedYM, categories]);
+  })();
+
+  const monthDelta = (() => {
+    const prevYear = monthIndex0 === 0 ? activeYear - 1 : activeYear;
+    const prevM0 = monthIndex0 === 0 ? 11 : monthIndex0 - 1;
+    const prevYM = `${prevYear}-${String(prevM0 + 1).padStart(2, '0')}`;
+    const prevLabel = MONTH_NAMES[prevM0]?.slice(0, 3) ?? '';
+    const currTotal = expenses
+      .filter((e) => e.expenseDate.startsWith(selectedYM))
+      .reduce((s, e) => s + e.amount, 0);
+    const prevTotal = expenses
+      .filter((e) => e.expenseDate.startsWith(prevYM))
+      .reduce((s, e) => s + e.amount, 0);
+    const diff = Math.round((currTotal - prevTotal) * 100) / 100;
+    const pct = prevTotal > 0 ? Math.round((diff / prevTotal) * 100) : null;
+    return { prevLabel, currTotal, prevTotal, diff, pct };
+  })();
 
   return (
     <div className="space-y-4">
       {/* Top Year & Month Picker + Summary */}
       <div className="rounded-3xl pastel-hero-light p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div>
             <p className="type-eyebrow text-[#6248B5] dark:text-[#C5B6FF]">Analytics & Year Archive</p>
             <h2 className="type-hero text-2xl sm:text-3xl font-bold text-[#141923] dark:text-white mt-0.5">
@@ -137,9 +152,31 @@ export function AnalyticsSection({
           <MonthYearPicker value={selectedYM} onChange={onChangeYM} expenses={expenses} />
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {/* Month vs Previous Month Delta Pill */}
+        {monthDelta.prevTotal > 0 && (
+          <div className="mb-4">
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
+                monthDelta.diff <= 0
+                  ? 'bg-[#E6F4EE] text-[#256750] dark:bg-[#1E332B] dark:text-[#84D1B5]'
+                  : 'bg-[#FFEAF1] text-[#A8385E] dark:bg-[#3B222C] dark:text-[#FF9EBF]'
+              }`}
+            >
+              <span>
+                {label.split(' ')[0]} vs {monthDelta.prevLabel}:
+              </span>
+              <span className="font-num font-bold">
+                {monthDelta.diff > 0 ? '+' : ''}
+                {formatINR(monthDelta.diff, hideAmounts, 0, curSymbol)}
+                {monthDelta.pct !== null ? ` (${monthDelta.pct > 0 ? '+' : ''}${monthDelta.pct}%)` : ''}
+              </span>
+            </span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
           <div className="rounded-2xl bg-[#E8F2FF]/85 dark:bg-[#1A263A] p-3.5 flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate block">
+            <span className="font-label text-[11px] sm:text-xs font-bold text-[#25589E] dark:text-[#8FC0FF] block">
               Year Total
             </span>
             <p className="font-num text-[clamp(1rem,3.6vw,1.2rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
@@ -147,7 +184,7 @@ export function AnalyticsSection({
             </p>
           </div>
           <div className="rounded-2xl bg-[#EFEAFF]/85 dark:bg-[#241E38] p-3.5 flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
+            <span className="font-label text-[11px] sm:text-xs font-bold text-[#563DA8] dark:text-[#C5B6FF] block">
               Active Mo Avg
             </span>
             <p className="font-num text-[clamp(1rem,3.6vw,1.2rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
@@ -155,7 +192,7 @@ export function AnalyticsSection({
             </p>
           </div>
           <div className="rounded-2xl bg-[#FFEAF1]/85 dark:bg-[#3B222C]/75 p-3.5 flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[#A8385E] dark:text-[#FF9EBF] whitespace-nowrap truncate block">
+            <span className="font-label text-[11px] sm:text-xs font-bold text-[#A8385E] dark:text-[#FF9EBF] block">
               Highest ({yearSummary.totalYear > 0 ? yearSummary.highest.fullName.slice(0, 3) : '—'})
             </span>
             <p className="font-num text-[clamp(1rem,3.6vw,1.2rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
@@ -163,7 +200,7 @@ export function AnalyticsSection({
             </p>
           </div>
           <div className="rounded-2xl bg-[#E6F4EE]/85 dark:bg-[#1E332B]/75 p-3.5 flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate block">
+            <span className="font-label text-[11px] sm:text-xs font-bold text-[#256750] dark:text-[#84D1B5] block">
               Lowest ({yearSummary.totalYear > 0 ? yearSummary.lowest.fullName.slice(0, 3) : '—'})
             </span>
             <p className="font-num text-[clamp(1rem,3.6vw,1.2rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
@@ -237,9 +274,16 @@ export function AnalyticsSection({
       {/* Chart 2: Monthly Comparison */}
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
-            Monthly Comparison ({activeYear}: Daily + Extra)
-          </h2>
+          <div>
+            <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
+              Monthly Comparison ({activeYear}: Daily + Extra)
+            </h2>
+            {onInspectMonth && (
+              <p className="text-[11px] text-[#586377] dark:text-[#A6B1C4]">
+                Tap any month bar to open its ledger
+              </p>
+            )}
+          </div>
           <div className="flex items-center gap-3 text-xs text-[#586377] dark:text-[#A6B1C4]">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#6E9FE0]" /> Daily
@@ -251,13 +295,22 @@ export function AnalyticsSection({
         </div>
         <div className="h-60 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={yearSummary.monthlyTotals}>
+            <BarChart
+              data={yearSummary.monthlyTotals}
+              onClick={(state) => {
+                if (!onInspectMonth || !state || state.activeTooltipIndex == null) return;
+                const idx = Number(state.activeTooltipIndex);
+                if (!Number.isFinite(idx) || idx < 0 || idx > 11) return;
+                playPopTick(settings.soundEffects);
+                onInspectMonth(`${activeYear}-${String(idx + 1).padStart(2, '0')}`);
+              }}
+            >
               <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.12} />
               <XAxis dataKey="month" tick={{ fontSize: 10 }} />
               <YAxis tick={{ fontSize: 10 }} width={46} />
               <Tooltip formatter={(val) => `${curSymbol}${Number(val).toLocaleString('en-IN')}`} />
-              <Bar dataKey="daily" stackId="a" name="Daily" fill="#6E9FE0" radius={[0, 0, 6, 6]} />
-              <Bar dataKey="extra" stackId="a" name="Extra" fill="#9B89D9" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="daily" stackId="a" name="Daily" fill="#6E9FE0" radius={[0, 0, 6, 6]} cursor={onInspectMonth ? 'pointer' : undefined} />
+              <Bar dataKey="extra" stackId="a" name="Extra" fill="#9B89D9" radius={[6, 6, 0, 0]} cursor={onInspectMonth ? 'pointer' : undefined} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -265,9 +318,16 @@ export function AnalyticsSection({
 
       {/* Chart 3: Category Breakdown */}
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
-        <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white mb-3">
-          Category Breakdown ({label})
-        </h2>
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
+            Category Breakdown ({label})
+          </h2>
+          {onInspectCategory && categoryData.length > 0 && (
+            <span className="text-[11px] text-[#586377] dark:text-[#A6B1C4]">
+              Tap category to filter
+            </span>
+          )}
+        </div>
         {categoryData.length === 0 ? (
           <p className="text-xs text-[#647084] py-12 text-center">No categorised expenses yet.</p>
         ) : (
@@ -284,21 +344,45 @@ export function AnalyticsSection({
                     paddingAngle={3}
                   >
                     {categoryData.map((entry) => (
-                      <Cell key={entry.name} fill={entry.color} />
+                      <Cell
+                        key={entry.name}
+                        fill={entry.color}
+                        cursor={onInspectCategory ? 'pointer' : undefined}
+                        onClick={() => {
+                          if (!onInspectCategory) return;
+                          playPopTick(settings.soundEffects);
+                          onInspectCategory(entry.name);
+                        }}
+                      />
                     ))}
                   </Pie>
                   <Tooltip formatter={(val) => `${curSymbol}${Number(val).toLocaleString('en-IN')}`} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
-            <div className="flex-1 w-full space-y-2">
+            <div className="flex-1 w-full space-y-1.5">
               {categoryData.slice(0, 6).map((c) => (
-                <div key={c.name} className="space-y-1">
-                  <div className="flex justify-between text-xs">
-                    <span className="font-medium text-[#171C26] dark:text-white">
-                      {c.icon} {c.name}
+                <button
+                  key={c.name}
+                  type="button"
+                  onClick={() => {
+                    if (!onInspectCategory) return;
+                    playPopTick(settings.soundEffects);
+                    onInspectCategory(c.name);
+                  }}
+                  className={`w-full text-left space-y-1 rounded-xl px-2 py-1.5 transition ${
+                    onInspectCategory
+                      ? 'hover:bg-[#F5F7FC] dark:hover:bg-[#1F2636] cursor-pointer tactile-press'
+                      : 'cursor-default'
+                  }`}
+                >
+                  <div className="flex justify-between items-center text-xs gap-2">
+                    <span className="font-medium text-[#171C26] dark:text-white flex items-center gap-1">
+                      <span>{c.icon}</span>
+                      <span>{c.name}</span>
+                      {onInspectCategory && <ArrowUpRight className="w-3 h-3 opacity-50" />}
                     </span>
-                    <span className="tabular-nums text-[#647084] dark:text-[#9AA5B8]">
+                    <span className="font-num tabular-nums text-[#647084] dark:text-[#9AA5B8] whitespace-nowrap">
                       {formatINR(c.value, hideAmounts, decimals, curSymbol)} ({c.pct}%)
                     </span>
                   </div>
@@ -308,7 +392,7 @@ export function AnalyticsSection({
                       style={{ width: `${c.pct}%`, backgroundColor: c.color }}
                     />
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           </div>

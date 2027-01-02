@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lekkachara-pwa-v20';
+const CACHE_NAME = 'lekkachara-pwa-v21';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

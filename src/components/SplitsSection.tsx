@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   Edit3,
+  ExternalLink,
   FileSpreadsheet,
   FileText,
   Link2,
@@ -15,6 +16,7 @@ import {
   Search,
   Share2,
   ShieldCheck,
+  Smartphone,
   Table2,
   Trash2,
   UserPlus,
@@ -130,6 +132,9 @@ export function SplitsSection({
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [portfolioOpen, setPortfolioOpen] = useState(false);
+  const [settlingKey, setSettlingKey] = useState<string | null>(null);
+  const [settleAmountInput, setSettleAmountInput] = useState('');
+  const [settleUpiInput, setSettleUpiInput] = useState('');
 
   // Join by Invite Code Modal (2-step Lookup -> Identity Selection)
   const [joinOpen, setJoinOpen] = useState(false);
@@ -621,21 +626,29 @@ export function SplitsSection({
     toId: string,
     amount: number,
     fromName: string,
-    toName: string
+    toName: string,
+    isPartial = false
   ) => {
     if (!activeGroup) return;
+    const cleanAmt = Math.round(amount * 100) / 100;
+    if (!Number.isFinite(cleanAmt) || cleanAmt <= 0) return;
     await onAddSplitExpense({
       groupId: activeGroup.id,
-      title: `${fromName} settled up with ${toName}`,
-      amount,
+      title: isPartial
+        ? `${fromName} partially settled with ${toName}`
+        : `${fromName} settled up with ${toName}`,
+      amount: cleanAmt,
       expenseDate: toISODate(new Date()),
       categoryName: 'Settlement',
       paidByMemberId: fromId,
       splitType: 'exact',
-      splits: { [toId]: amount },
+      splits: { [toId]: cleanAmt },
       isSettlement: true,
-      note: 'Settled',
+      note: isPartial ? 'Partial Settlement' : 'Settled',
     });
+    setSettlingKey(null);
+    setSettleAmountInput('');
+    setSettleUpiInput('');
   };
 
   const handleShareSummary = async () => {
@@ -915,9 +928,8 @@ export function SplitsSection({
                           ? 'text-[#2D755C] dark:text-[#84D1B5]'
                           : invState === 'invited'
                           ? 'text-[#A66E12] dark:text-[#F5CC7A]'
-                          : ''
+                          : 'text-[#647084] dark:text-[#9AA5B8]'
                       }`}
-                      style={invState === 'idle' ? { color: 'var(--accent-primary)' } : undefined}
                       title={
                         invState === 'accepted'
                           ? g.isDirectPerson
@@ -934,9 +946,8 @@ export function SplitsSection({
                             ? 'bg-[#34A877]'
                             : invState === 'invited'
                             ? 'bg-[#E5A93C]'
-                            : ''
+                            : 'bg-[#8B95A7] dark:bg-[#7D899E]'
                         }`}
-                        style={invState === 'idle' ? { backgroundColor: 'var(--accent-primary)' } : undefined}
                       />
                       {!g.isDirectPerson && (
                         <span>
@@ -1033,7 +1044,7 @@ export function SplitsSection({
                             ? 'bg-[#E6F4EE] text-[#2D755C] dark:bg-[#1E332B] dark:text-[#84D1B5]'
                             : activeInviteState === 'invited'
                             ? 'bg-[#FFF5DF] text-[#A66E12] dark:bg-[#382F1B] dark:text-[#F5CC7A]'
-                            : 'accent-soft-pill'
+                            : 'bg-[#EEF2F7] text-[#586377] dark:bg-[#222938] dark:text-[#A6B1C4]'
                         }`}
                         title={
                           activeInviteState === 'accepted'
@@ -1049,13 +1060,8 @@ export function SplitsSection({
                               ? 'bg-[#34A877]'
                               : activeInviteState === 'invited'
                               ? 'bg-[#E5A93C]'
-                              : ''
+                              : 'bg-[#8B95A7] dark:bg-[#7D899E]'
                           }`}
-                          style={
-                            activeInviteState === 'idle'
-                              ? { backgroundColor: 'var(--accent-primary)' }
-                              : undefined
-                          }
                         />
                         Code: {activeGroup.shareCode}
                         {activeInviteState === 'accepted' && !activeGroup.isDirectPerson && activeJoinStats
@@ -1167,13 +1173,8 @@ export function SplitsSection({
                           ? 'bg-[#34A877]'
                           : memberState === 'invited'
                           ? 'bg-[#E5A93C]'
-                          : ''
+                          : 'bg-[#8B95A7] dark:bg-[#7D899E]'
                       }`}
-                      style={
-                        memberState === 'idle'
-                          ? { backgroundColor: 'var(--accent-primary)' }
-                          : undefined
-                      }
                     />
                     <span>{m.emoji ?? '🧑'}</span>
                     <span>{label}</span>
@@ -1273,32 +1274,156 @@ export function SplitsSection({
           {subTab === 'ledger' && (
             <div className="space-y-4">
               {summary.settlements.length > 0 && (
-                <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 shadow-xs border border-black/5 dark:border-white/5 space-y-2">
+                <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 shadow-xs border border-black/5 dark:border-white/5 space-y-2.5">
                   <h3 className="text-xs font-semibold text-[#586377] dark:text-[#A6B1C4]">
                     Pending Settlements
                   </h3>
-                  {summary.settlements.map((s) => (
-                    <div
-                      key={`${s.fromId}-${s.toId}`}
-                      className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#FFF5DF]/80 dark:bg-[#382F1B]/70 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#171C26] dark:text-white">
-                        <span>{s.fromName}</span>
-                        <span className="text-[#586377] dark:text-[#A6B1C4] font-normal">needs to give</span>
-                        <span>{s.toName}</span>
-                        <span className="font-bold tabular-nums text-[#A66E12] dark:text-[#F5CC7A] ml-0.5">
-                          {formatINR(s.amount, hideAmounts, decimals, curSymbol)}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleSettle(s.fromId, s.toId, s.amount, s.fromName, s.toName)}
-                        className="px-2.5 py-1.5 btn-soft text-xs font-semibold flex items-center gap-1 shadow-xs"
+                  {summary.settlements.map((s) => {
+                    const rowKey = `${s.fromId}-${s.toId}`;
+                    const isSelfPayer = activeGroup.members.some(
+                      (m) => m.id === s.fromId && (m.isSelf || m.id === 'me')
+                    );
+                    const isEditing = settlingKey === rowKey;
+                    const parsedPartial = Number(settleAmountInput);
+                    const validAmount =
+                      isEditing && Number.isFinite(parsedPartial) && parsedPartial > 0
+                        ? Math.min(s.amount, Math.round(parsedPartial * 100) / 100)
+                        : s.amount;
+                    const isPartialPay = validAmount < s.amount - 0.01;
+                    const upiHref = `upi://pay?${
+                      settleUpiInput.trim() ? `pa=${encodeURIComponent(settleUpiInput.trim())}&` : ''
+                    }pn=${encodeURIComponent(s.toName)}&am=${validAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(
+                      `LekkaChara: ${activeDisplayTitle}`
+                    )}`;
+
+                    return (
+                      <div
+                        key={rowKey}
+                        className="px-3.5 py-2.5 rounded-2xl bg-[#FFF5DF]/80 dark:bg-[#382F1B]/70 text-xs space-y-2"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Settle
-                      </button>
-                    </div>
-                  ))}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#171C26] dark:text-white min-w-0">
+                            <span>{s.fromName}</span>
+                            <span className="text-[#586377] dark:text-[#A6B1C4] font-normal">
+                              needs to give
+                            </span>
+                            <span>{s.toName}</span>
+                            <span className="font-num font-bold tabular-nums text-[#A66E12] dark:text-[#F5CC7A] ml-0.5">
+                              {formatINR(s.amount, hideAmounts, decimals, curSymbol)}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isSelfPayer && (
+                              <a
+                                href={upiHref}
+                                onClick={() => playPopTick(settings.soundEffects)}
+                                className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#1F2636] text-[#25589E] dark:text-[#8FC0FF] border border-[#C3DCFC]/70 dark:border-white/10 text-xs font-semibold flex items-center gap-1 shadow-2xs tactile-press"
+                                title="Open BHIM / UPI app to pay"
+                              >
+                                <Smartphone className="w-3.5 h-3.5" /> Pay UPI
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playPopTick(settings.soundEffects);
+                                if (isEditing) {
+                                  setSettlingKey(null);
+                                } else {
+                                  setSettlingKey(rowKey);
+                                  setSettleAmountInput(String(s.amount));
+                                  setSettleUpiInput('');
+                                }
+                              }}
+                              className="px-2.5 py-1.5 btn-soft text-xs font-semibold flex items-center gap-1 shadow-xs tactile-press"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {isEditing ? 'Cancel' : 'Settle'}
+                            </button>
+                          </div>
+                        </div>
+
+                        {isEditing && (
+                          <div className="pt-2 border-t border-black/8 dark:border-white/10 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <div className="flex items-center gap-1.5 flex-1 min-w-[140px]">
+                                <span className="text-[11px] font-semibold text-[#586377] dark:text-[#A6B1C4] shrink-0">
+                                  Amount ({curSymbol})
+                                </span>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0.01"
+                                  max={s.amount}
+                                  aria-label="Settlement amount"
+                                  value={settleAmountInput}
+                                  onChange={(e) => setSettleAmountInput(e.target.value)}
+                                  className="w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#161B26] font-num text-xs font-bold outline-none border border-black/10 dark:border-white/15"
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setSettleAmountInput(String(Math.round((s.amount / 2) * 100) / 100))}
+                                className="px-2 py-1.5 rounded-xl bg-white dark:bg-[#161B26] text-[11px] font-semibold border border-black/10 dark:border-white/10 tactile-press"
+                              >
+                                Half
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSettleAmountInput(String(s.amount))}
+                                className="px-2 py-1.5 rounded-xl bg-white dark:bg-[#161B26] text-[11px] font-semibold border border-black/10 dark:border-white/10 tactile-press"
+                              >
+                                Full
+                              </button>
+                            </div>
+
+                            {isSelfPayer && (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <input
+                                  type="text"
+                                  value={settleUpiInput}
+                                  onChange={(e) => setSettleUpiInput(e.target.value)}
+                                  placeholder={`Optional ${s.toName} UPI ID (e.g. name@upi)`}
+                                  className="flex-1 min-w-[170px] px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#161B26] text-[11px] outline-none border border-black/10 dark:border-white/15"
+                                />
+                                <a
+                                  href={upiHref}
+                                  onClick={() => playPopTick(settings.soundEffects)}
+                                  className="px-2.5 py-1.5 rounded-xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#25589E] dark:text-[#8FC0FF] text-[11px] font-bold flex items-center gap-1 tactile-press"
+                                >
+                                  <span>Pay {formatINR(validAmount, hideAmounts, decimals, curSymbol)}</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
+                              </div>
+                            )}
+
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleSettle(
+                                    s.fromId,
+                                    s.toId,
+                                    validAmount,
+                                    s.fromName,
+                                    s.toName,
+                                    isPartialPay
+                                  )
+                                }
+                                disabled={!Number.isFinite(parsedPartial) || parsedPartial <= 0}
+                                className="px-3 py-1.5 rounded-xl accent-btn text-xs font-bold flex items-center gap-1.5 tactile-press disabled:opacity-50"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                {isPartialPay
+                                  ? `Record Partial (${formatINR(validAmount, hideAmounts, decimals, curSymbol)})`
+                                  : `Record Full (${formatINR(validAmount, hideAmounts, decimals, curSymbol)})`}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
@@ -1397,7 +1522,7 @@ export function SplitsSection({
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div className="rounded-3xl bg-[#EFEAFF]/80 dark:bg-[#241E38] p-3.5 flex flex-col justify-between min-w-0">
-                  <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#6248B5] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
+                  <span className="font-label text-[11px] font-bold text-[#6248B5] dark:text-[#C5B6FF] block">
                     Total Spend
                   </span>
                   <p className="font-num text-[clamp(1rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#171C26] dark:text-white mt-2">
@@ -1405,7 +1530,7 @@ export function SplitsSection({
                   </p>
                 </div>
                 <div className="rounded-3xl bg-[#E8F2FF]/80 dark:bg-[#1A263A] p-3.5 flex flex-col justify-between min-w-0">
-                  <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#2E64AD] dark:text-[#8FC0FF] whitespace-nowrap truncate block">
+                  <span className="font-label text-[11px] font-bold text-[#2E64AD] dark:text-[#8FC0FF] block">
                     Bills Logged
                   </span>
                   <p className="font-num text-[clamp(1rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#171C26] dark:text-white mt-2">
@@ -1413,7 +1538,7 @@ export function SplitsSection({
                   </p>
                 </div>
                 <div className="rounded-3xl bg-[#E6F4EE]/80 dark:bg-[#182B25] p-3.5 flex flex-col justify-between min-w-0">
-                  <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#2D755C] dark:text-[#84D1B5] whitespace-nowrap truncate block">
+                  <span className="font-label text-[11px] font-bold text-[#2D755C] dark:text-[#84D1B5] block">
                     Avg / Bill
                   </span>
                   <p className="font-num text-[clamp(1rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#171C26] dark:text-white mt-2">
@@ -1421,10 +1546,10 @@ export function SplitsSection({
                   </p>
                 </div>
                 <div className="rounded-3xl bg-[#FFEFE6]/80 dark:bg-[#2F211B] p-3.5 flex flex-col justify-between min-w-0">
-                  <span className="type-eyebrow text-[10px] sm:text-[11px] text-[#B8572A] dark:text-[#FFB08A] whitespace-nowrap truncate block">
+                  <span className="font-label text-[11px] font-bold text-[#B8572A] dark:text-[#FFB08A] block">
                     Top Contributor
                   </span>
-                  <p className="font-num text-xs sm:text-sm font-bold leading-none text-[#171C26] dark:text-white mt-2 truncate">
+                  <p className="font-num text-xs sm:text-sm font-bold leading-snug text-[#171C26] dark:text-white mt-2 break-words">
                     {splitAnalytics.topPayer
                       ? `${splitAnalytics.topPayer.name} (${formatINR(splitAnalytics.topPayer.paid, hideAmounts, 0, curSymbol)})`
                       : '—'}
@@ -1679,27 +1804,27 @@ export function SplitsSection({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="rounded-2xl bg-[#E6F4EE]/90 dark:bg-[#1E332B]/85 p-3 flex flex-col justify-between min-w-0">
-                  <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
-                    You Will Get
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-2xl bg-[#E6F4EE]/90 dark:bg-[#1E332B]/85 px-2.5 py-3 flex flex-col justify-between min-w-0">
+                  <span className="font-label text-[11px] font-bold leading-tight text-[#256750] dark:text-[#84D1B5]">
+                    To Receive
                   </span>
-                  <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#256750] dark:text-[#84D1B5] mt-2">
+                  <p className="font-num text-[clamp(0.9rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#256750] dark:text-[#84D1B5] mt-2">
                     {formatINR(overallPortfolio.toReceive, hideAmounts, decimals, curSymbol)}
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-[#FFEAF1]/90 dark:bg-[#3B222C]/85 p-3 flex flex-col justify-between min-w-0">
-                  <span className="type-eyebrow text-[#A8385E] dark:text-[#FF9EBF] whitespace-nowrap truncate">
-                    You Need to Give
+                <div className="rounded-2xl bg-[#FFEAF1]/90 dark:bg-[#3B222C]/85 px-2.5 py-3 flex flex-col justify-between min-w-0">
+                  <span className="font-label text-[11px] font-bold leading-tight text-[#A8385E] dark:text-[#FF9EBF]">
+                    To Give
                   </span>
-                  <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#A8385E] dark:text-[#FF9EBF] mt-2">
+                  <p className="font-num text-[clamp(0.9rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#A8385E] dark:text-[#FF9EBF] mt-2">
                     {formatINR(overallPortfolio.toPay, hideAmounts, decimals, curSymbol)}
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-[#E8F2FF]/90 dark:bg-[#1E2E45]/85 p-3 flex flex-col justify-between min-w-0">
-                  <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
+                <div className="rounded-2xl bg-[#E8F2FF]/90 dark:bg-[#1E2E45]/85 px-2.5 py-3 flex flex-col justify-between min-w-0">
+                  <span className="font-label text-[11px] font-bold leading-tight text-[#25589E] dark:text-[#8FC0FF]">
                     Net Balance
                   </span>
                   <p
