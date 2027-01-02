@@ -10,6 +10,7 @@ import {
   EyeOff,
   Lock,
   LogOut,
+  Mail,
   Palette,
   Plus,
   RefreshCw,
@@ -43,6 +44,7 @@ import {
 import {
   type BackgroundPushStatus,
   sendServerTestPush,
+  sendTestMonthlyReport,
   syncPushSubscriptionToCloud,
 } from '../lib/webPush';
 import { playPopTick } from '../lib/sound';
@@ -110,6 +112,8 @@ export function SettingsSection({
   const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
   const [bgPushStatus, setBgPushStatus] = useState<BackgroundPushStatus | null>(null);
   const [testingBgPush, setTestingBgPush] = useState(false);
+  const [extraEmailInput, setExtraEmailInput] = useState('');
+  const [testingReport, setTestingReport] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -120,6 +124,9 @@ export function SettingsSection({
         reminderTime: settings.reminderTime,
         reminderOnlyIfNoExpenseToday: settings.reminderOnlyIfNoExpenseToday,
         reminderMessage: settings.reminderMessage,
+        splitNotifyEnabled: settings.splitNotifyEnabled,
+        reportNotifyEnabled: settings.reportNotifyEnabled,
+        reportTime: settings.reportTime,
       },
       requestIfUnset: false,
     }).then((res) => {
@@ -134,6 +141,9 @@ export function SettingsSection({
     settings.reminderTime,
     settings.reminderOnlyIfNoExpenseToday,
     settings.reminderMessage,
+    settings.splitNotifyEnabled,
+    settings.reportNotifyEnabled,
+    settings.reportTime,
   ]);
 
   const [nowDate] = useState(() => new Date());
@@ -760,16 +770,18 @@ export function SettingsSection({
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 text-[#E5A93C]" />
             <h2 className="font-heading text-base font-bold text-[#141923] dark:text-white">
-              Daily Expense Reminder (Mobile &amp; Desktop)
+              Notifications, Split Alerts &amp; Auto Reports
             </h2>
           </div>
           <span
             className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-              notifPerm === 'granted' && settings.reminderEnabled && bgPushStatus === 'synced'
+              notifPerm === 'granted' &&
+              (settings.reminderEnabled || settings.splitNotifyEnabled || settings.reportNotifyEnabled) &&
+              bgPushStatus === 'synced'
                 ? 'bg-[#E6F4EE] text-[#2D755C] dark:bg-[#1E332B] dark:text-[#84D1B5]'
                 : notifPerm === 'denied'
                 ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-300'
-                : notifPerm === 'granted' && settings.reminderEnabled
+                : notifPerm === 'granted'
                 ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
                 : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#586377] dark:text-[#A6B1C4]'
             }`}
@@ -778,13 +790,11 @@ export function SettingsSection({
               ? 'Unsupported Browser'
               : notifPerm === 'denied'
               ? 'Permission Blocked'
-              : settings.reminderEnabled && notifPerm === 'granted'
-              ? bgPushStatus === 'synced'
-                ? `Background Push · ${settings.reminderTime || '22:00'}`
-                : bgPushStatus === 'signed_out'
-                ? `App-Open Only · ${settings.reminderTime || '22:00'}`
-                : `Active at ${settings.reminderTime || '22:00'}`
-              : 'Off'}
+              : bgPushStatus === 'synced'
+              ? `Cloud Push Active`
+              : bgPushStatus === 'signed_out'
+              ? 'Sign in for Background Alerts'
+              : 'Permissions Needed'}
           </span>
         </div>
 
@@ -816,6 +826,9 @@ export function SettingsSection({
                   reminderTime: settings.reminderTime,
                   reminderOnlyIfNoExpenseToday: settings.reminderOnlyIfNoExpenseToday,
                   reminderMessage: settings.reminderMessage,
+                  splitNotifyEnabled: settings.splitNotifyEnabled,
+                  reportNotifyEnabled: settings.reportNotifyEnabled,
+                  reportTime: settings.reportTime,
                 },
                 requestIfUnset: next,
               });
@@ -831,7 +844,7 @@ export function SettingsSection({
             className="accent-[var(--accent-primary)] w-4 h-4 shrink-0"
           />
           <span className="text-xs font-medium">
-            Send daily reminder notification (works even when app is closed)
+            Daily expense reminder at set time (works even when app is closed)
           </span>
         </label>
 
@@ -877,6 +890,147 @@ export function SettingsSection({
           </span>
         </label>
 
+        <label className="flex items-center gap-3 px-3.5 py-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={settings.splitNotifyEnabled !== false}
+            onChange={async (e) => {
+              const next = e.target.checked;
+              if (next) {
+                const perm = await requestReminderPermission();
+                setNotifPerm(perm);
+              }
+              playPopTick(true);
+              await onUpdateSettings({ splitNotifyEnabled: next });
+            }}
+            className="accent-[var(--accent-primary)] w-4 h-4 shrink-0"
+          />
+          <span className="text-xs font-medium">
+            Instant push alert when someone adds/settles in 1-on-1, Trips, or Groups (opens split on tap)
+          </span>
+        </label>
+
+        {/* 1st-of-Next-Month Automated PDF & Email Report */}
+        <div className="rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] p-3.5 space-y-3">
+          <div className="flex items-center gap-2">
+            <Mail className="w-4 h-4 text-[#6E9FE0]" />
+            <span className="text-xs font-bold text-[#141923] dark:text-white">
+              1st-of-Month Automated PDF Report (Previous Month + Yearly on Jan 1)
+            </span>
+          </div>
+
+          <label className="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={settings.reportEmailEnabled !== false}
+              onChange={(e) => void onUpdateSettings({ reportEmailEnabled: e.target.checked })}
+              className="accent-[var(--accent-primary)] w-4 h-4 shrink-0"
+            />
+            <span className="text-xs font-medium">
+              Email completed previous month’s detailed PDF (Daily, Extra, Total highlighted) on the 1st of next month — includes Yearly PDF only on Jan 1
+            </span>
+          </label>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+            <label className="flex items-center gap-3 cursor-pointer py-1.5">
+              <input
+                type="checkbox"
+                checked={settings.reportNotifyEnabled !== false}
+                onChange={async (e) => {
+                  if (e.target.checked) {
+                    const perm = await requestReminderPermission();
+                    setNotifPerm(perm);
+                  }
+                  void onUpdateSettings({ reportNotifyEnabled: e.target.checked });
+                }}
+                className="accent-[var(--accent-primary)] w-4 h-4 shrink-0"
+              />
+              <span className="text-xs font-medium">
+                Send mobile push with 1-tap PDF download
+              </span>
+            </label>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#647084] mb-1">
+                1st-of-Month Delivery Time
+              </label>
+              <input
+                type="time"
+                value={settings.reportTime || '09:00'}
+                onChange={(e) => void onUpdateSettings({ reportTime: e.target.value || '09:00' })}
+                className="w-full px-3.5 py-2 rounded-2xl bg-white dark:bg-[#161B26] text-xs font-semibold font-num outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-1">
+            <span className="block text-xs font-semibold text-[#647084]">
+              Recipient Emails (Default signed-in email + optional extra emails)
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {user?.email ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E6F4EE] dark:bg-[#1E332B] text-[#2D755C] dark:text-[#84D1B5] text-xs font-semibold">
+                  <span>{user.email}</span>
+                  <span className="text-[10px] opacity-80">(Default)</span>
+                </span>
+              ) : (
+                <span className="text-xs text-[#647084] italic">Sign in above to include your login email automatically.</span>
+              )}
+
+              {(settings.reportEmails ?? []).map((mail) => (
+                <span
+                  key={mail}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white dark:bg-[#161B26] text-xs font-medium border border-black/8 dark:border-white/10"
+                >
+                  <span>{mail}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void onUpdateSettings({
+                        reportEmails: (settings.reportEmails ?? []).filter((m) => m !== mail),
+                      })
+                    }
+                    className="text-rose-500 font-bold leading-none px-0.5"
+                    aria-label={`Remove ${mail}`}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="email"
+                value={extraEmailInput}
+                onChange={(e) => setExtraEmailInput(e.target.value)}
+                placeholder="Add another email (e.g. parent@gmail.com)"
+                className="flex-1 px-3.5 py-2 rounded-2xl bg-white dark:bg-[#161B26] text-xs outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const clean = extraEmailInput.trim().toLowerCase();
+                  if (!clean || !clean.includes('@')) return;
+                  if (clean === user?.email?.toLowerCase()) {
+                    setExtraEmailInput('');
+                    return;
+                  }
+                  const existing = settings.reportEmails ?? [];
+                  if (!existing.includes(clean)) {
+                    void onUpdateSettings({ reportEmails: [...existing, clean] });
+                  }
+                  setExtraEmailInput('');
+                  playPopTick(true);
+                }}
+                className="px-3.5 py-2 btn-soft text-xs font-semibold shrink-0"
+              >
+                Add Mail
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -901,7 +1055,7 @@ export function SettingsSection({
           >
             <Bell className="w-3.5 h-3.5" /> Send Test Notification
           </button>
-          {user && settings.reminderEnabled && notifPerm === 'granted' && (
+          {user && notifPerm === 'granted' && (
             <button
               type="button"
               disabled={testingBgPush}
@@ -911,10 +1065,13 @@ export function SettingsSection({
                 const synced = await syncPushSubscriptionToCloud({
                   userId: user.id,
                   settings: {
-                    reminderEnabled: true,
+                    reminderEnabled: settings.reminderEnabled,
                     reminderTime: settings.reminderTime,
                     reminderOnlyIfNoExpenseToday: settings.reminderOnlyIfNoExpenseToday,
                     reminderMessage: settings.reminderMessage,
+                    splitNotifyEnabled: settings.splitNotifyEnabled,
+                    reportNotifyEnabled: settings.reportNotifyEnabled,
+                    reportTime: settings.reportTime,
                   },
                   requestIfUnset: true,
                 });
@@ -938,11 +1095,35 @@ export function SettingsSection({
               {testingBgPush ? 'Sending Cloud Push...' : 'Test Background Push'}
             </button>
           )}
-          <span className="text-xs text-[#647084] dark:text-[#9AA5B8]">
-            {bgPushStatus === 'synced'
-              ? 'Cloud Push synced — notifications arrive even when the app is closed.'
-              : 'Sign in to Cloud Sync & install LekkaChara for notifications when closed.'}
-          </span>
+          {user && (
+            <button
+              type="button"
+              disabled={testingReport}
+              onClick={async () => {
+                setTestingReport(true);
+                setNotifFeedback(null);
+                const res = await sendTestMonthlyReport();
+                setTestingReport(false);
+                if (!res.ok) {
+                  setNotifFeedback(res.error || 'Could not send test report.');
+                } else if (res.emailed) {
+                  setNotifFeedback('Previous-month PDF emailed to your recipient list + push sent!');
+                } else if (!res.smtpConfigured) {
+                  setNotifFeedback(
+                    res.pushed
+                      ? 'Report push sent (tap it to download PDF)! Add GMAIL_USER + GMAIL_APP_PASSWORD in Supabase Secrets to enable inbox mailing.'
+                      : 'Report generated! Add GMAIL_USER + GMAIL_APP_PASSWORD in Supabase Secrets for automatic inbox email.'
+                  );
+                } else {
+                  setNotifFeedback('Test report processed.');
+                }
+              }}
+              className="py-2 px-3.5 btn-soft text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <Mail className="w-3.5 h-3.5" />
+              {testingReport ? 'Sending PDF Report...' : 'Send Test Report Now'}
+            </button>
+          )}
         </div>
 
         {notifFeedback && (

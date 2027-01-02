@@ -133,12 +133,20 @@ export async function ensureBrowserPushSubscription(): Promise<{
   return { ok: true, subscription };
 }
 
+export type PushSyncSettings = Pick<
+  AppSettings,
+  | 'reminderEnabled'
+  | 'reminderTime'
+  | 'reminderOnlyIfNoExpenseToday'
+  | 'reminderMessage'
+  | 'splitNotifyEnabled'
+  | 'reportNotifyEnabled'
+  | 'reportTime'
+>;
+
 export async function syncPushSubscriptionToCloud(params: {
   userId: string | null | undefined;
-  settings: Pick<
-    AppSettings,
-    'reminderEnabled' | 'reminderTime' | 'reminderOnlyIfNoExpenseToday' | 'reminderMessage'
-  >;
+  settings: PushSyncSettings;
   requestIfUnset?: boolean;
 }): Promise<BackgroundPushSyncResult> {
   const { userId, settings, requestIfUnset = false } = params;
@@ -162,8 +170,11 @@ export async function syncPushSubscriptionToCloud(params: {
   }
 
   const utcOffsetMin = -new Date().getTimezoneOffset();
+  const anyPushWanted = Boolean(
+    settings.reminderEnabled || settings.splitNotifyEnabled || settings.reportNotifyEnabled
+  );
 
-  if (!settings.reminderEnabled) {
+  if (!anyPushWanted) {
     const existing = await registration.pushManager.getSubscription();
     if (existing) {
       const keys = extractSubscriptionKeys(existing);
@@ -178,6 +189,9 @@ export async function syncPushSubscriptionToCloud(params: {
           p_only_if_no_expense_today: Boolean(settings.reminderOnlyIfNoExpenseToday),
           p_reminder_message:
             settings.reminderMessage || "Did you add today's expenses? Tap to log quickly.",
+          p_split_notify_enabled: false,
+          p_report_notify_enabled: false,
+          p_report_time: settings.reportTime || '09:00',
         });
       }
     }
@@ -215,12 +229,15 @@ export async function syncPushSubscriptionToCloud(params: {
     p_endpoint: ensured.subscription.endpoint,
     p_p256dh: keys.p256dh,
     p_auth: keys.auth,
-    p_reminder_enabled: true,
+    p_reminder_enabled: Boolean(settings.reminderEnabled),
     p_reminder_time: settings.reminderTime || '22:00',
     p_utc_offset_min: utcOffsetMin,
     p_only_if_no_expense_today: Boolean(settings.reminderOnlyIfNoExpenseToday),
     p_reminder_message:
       settings.reminderMessage || "Did you add today's expenses? Tap to log quickly.",
+    p_split_notify_enabled: settings.splitNotifyEnabled !== false,
+    p_report_notify_enabled: settings.reportNotifyEnabled !== false,
+    p_report_time: settings.reportTime || '09:00',
   });
 
   if (error) {
@@ -256,4 +273,44 @@ export async function sendServerTestPush(): Promise<{ ok: boolean; error?: strin
     return { ok: false, error: 'Push service rejected or skipped this device.' };
   }
   return { ok: true };
+}
+
+export async function notifySplitMembersInBackground(payload: {
+  groupId: string;
+  action: 'added' | 'updated' | 'settled';
+  title: string;
+  amount: number;
+  categoryName: string;
+  paidByMemberId: string;
+  splits: Record<string, number>;
+  isSettlement: boolean;
+}): Promise<void> {
+  if (!supabase || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+  try {
+    await supabase.functions.invoke('notify-split-expense', { body: payload });
+  } catch {
+    // Non-blocking notification failure should never interrupt expense save
+  }
+}
+
+export async function sendTestMonthlyReport(): Promise<{
+  ok: boolean;
+  smtpConfigured?: boolean;
+  emailed?: boolean;
+  pushed?: boolean;
+  error?: string;
+}> {
+  if (!supabase) return { ok: false, error: 'Cloud Sync not configured.' };
+  const { data, error } = await supabase.functions.invoke('send-monthly-reports', {
+    body: { action: 'test' },
+  });
+  if (error) return { ok: false, error: error.message };
+  const res = (data ?? {}) as { smtpConfigured?: boolean; emailed?: boolean; pushed?: boolean; error?: string };
+  if (res.error) return { ok: false, error: res.error };
+  return {
+    ok: true,
+    smtpConfigured: res.smtpConfigured,
+    emailed: res.emailed,
+    pushed: res.pushed,
+  };
 }

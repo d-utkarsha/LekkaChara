@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, ExternalLink, Plus, RefreshCw, Smartphone } from 'lucide-react';
+import { Check, Copy, ExternalLink, Plus, RefreshCw, Smartphone, Users } from 'lucide-react';
 import { computeMonthBudgetStats, formatINR, toYearMonth } from '../lib/finance';
 import { playPopTick, triggerHaptic } from '../lib/sound';
 import type { AppSettings, Expense, MonthlyBudget } from '../types';
@@ -9,9 +9,12 @@ interface WidgetViewProps {
   budgetConfig: MonthlyBudget;
   settings: AppSettings;
   isSignedIn: boolean;
+  syncing?: boolean;
   widgetToken?: string | null;
   onRegenerateToken?: () => Promise<string | null>;
+  onRefreshCloud?: () => Promise<void>;
   onOpenCustomAdd: () => void;
+  onOpenSplits1on1: () => void;
   onExitWidget: () => void;
 }
 
@@ -26,14 +29,18 @@ export function WidgetView({
   budgetConfig,
   settings,
   isSignedIn,
+  syncing = false,
   widgetToken,
   onRegenerateToken,
+  onRefreshCloud,
   onOpenCustomAdd,
+  onOpenSplits1on1,
   onExitWidget,
 }: WidgetViewProps) {
   const [slotSize, setSlotSize] = useState<WidgetSlotSize>('2x2');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [rotating, setRotating] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const [today] = useState(() => new Date());
   const ym = toYearMonth(today);
@@ -47,10 +54,12 @@ export function WidgetView({
     widgetToken && isSignedIn
       ? `${FUNCTIONS_BASE}/functions/v1/widget-summary?token=${widgetToken}&tz=${tzOffsetMin}`
       : '';
-  const addExpenseUrl =
+  const baseOrigin =
     typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname}?add=1`
-      : '?add=1';
+      ? `${window.location.origin}${window.location.pathname}`
+      : '';
+  const addExpenseUrl = `${baseOrigin}?add=1`;
+  const splits1on1Url = `${baseOrigin}?tab=splits&kind=person`;
 
   const copyItem = async (key: string, text: string) => {
     playPopTick(settings.soundEffects);
@@ -70,16 +79,34 @@ export function WidgetView({
     }
   };
 
+  const handleWidgetRefresh = async () => {
+    triggerHaptic(10);
+    playPopTick(settings.soundEffects);
+    if (!onRefreshCloud || refreshing) return;
+    setRefreshing(true);
+    try {
+      await onRefreshCloud();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const openAddModal = () => {
     triggerHaptic(10);
     onOpenCustomAdd();
+  };
+
+  const openSplits = () => {
+    triggerHaptic(10);
+    playPopTick(settings.soundEffects);
+    onOpenSplits1on1();
   };
 
   const formulas = feedUrl
     ? [
         { id: 'spent', label: 'Daily Spent Formula', value: `$wg("${feedUrl}", json, .daily_spent)$` },
         { id: 'max', label: 'Max Allowed Formula', value: `$wg("${feedUrl}", json, .max_allowed)$` },
-        { id: 'avg', label: 'Avg Formula', value: `$wg("${feedUrl}", json, .daily_avg)$` },
+        { id: 'avg', label: 'Avg Text Formula (optional)', value: `$wg("${feedUrl}", json, .daily_avg)$` },
       ]
     : [];
 
@@ -120,7 +147,7 @@ export function WidgetView({
         </button>
       </div>
 
-      {/* WIDGET CARD — Exact order: Daily Spent -> Max Allowed -> Avg -> Add Expense Button */}
+      {/* WIDGET CARD — Top-right Refresh + Daily Spent / Max Allowed / Splits 1-on-1 / Add */}
       {slotSize === '2x2' ? (
         <div className="max-w-[290px] mx-auto rounded-3xl pastel-hero-light p-4 shadow-lg border border-black/[0.08] dark:border-white/[0.1] space-y-2.5">
           <div className="flex items-center justify-between px-0.5">
@@ -130,9 +157,16 @@ export function WidgetView({
                 LekkaChara
               </span>
             </div>
-            <span className="type-eyebrow text-[9px] text-[#586377] dark:text-[#A6B1C4]">
-              2×2
-            </span>
+            <button
+              type="button"
+              onClick={() => void handleWidgetRefresh()}
+              disabled={refreshing || syncing}
+              className="p-1.5 rounded-full bg-white/80 dark:bg-[#1F2636] text-[#586377] dark:text-[#A6B1C4] hover:opacity-85 tactile-press"
+              title="Refresh widget stats"
+              aria-label="Refresh widget stats"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing || syncing ? 'animate-spin' : ''}`} />
+            </button>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 aspect-square">
@@ -154,14 +188,25 @@ export function WidgetView({
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/90 p-3 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[9.5px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
-                Avg
+            <button
+              type="button"
+              onClick={openSplits}
+              className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/90 p-3 flex flex-col items-start justify-between min-w-0 text-left hover:opacity-90 tactile-press"
+              title="Open Splits 1-on-1"
+            >
+              <span className="type-eyebrow text-[9.5px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap flex items-center gap-1 w-full">
+                <Users className="w-3 h-3 shrink-0" />
+                <span className="truncate">Splits 1-1</span>
               </span>
-              <p className="font-num text-[clamp(1rem,4vw,1.25rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white">
-                {formatINR(stats.dailyAverage, hide, dec, sym)}
-              </p>
-            </div>
+              <div className="w-full">
+                <p className="font-num text-[clamp(0.95rem,3.5vw,1.1rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white">
+                  {formatINR(stats.dailyAverage, hide, dec, sym)}
+                </p>
+                <span className="text-[9px] font-semibold text-[#25589E] dark:text-[#8FC0FF]">
+                  Tap for 1-on-1 ↗
+                </span>
+              </div>
+            </button>
 
             <button
               type="button"
@@ -184,9 +229,16 @@ export function WidgetView({
                 LekkaChara
               </span>
             </div>
-            <span className="type-eyebrow text-[9px] text-[#586377] dark:text-[#A6B1C4]">
-              2×4
-            </span>
+            <button
+              type="button"
+              onClick={() => void handleWidgetRefresh()}
+              disabled={refreshing || syncing}
+              className="p-1.5 rounded-full bg-white/80 dark:bg-[#1F2636] text-[#586377] dark:text-[#A6B1C4] hover:opacity-85 tactile-press"
+              title="Refresh widget stats"
+              aria-label="Refresh widget stats"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing || syncing ? 'animate-spin' : ''}`} />
+            </button>
           </div>
 
           <div className="grid grid-cols-4 gap-2 items-stretch">
@@ -208,14 +260,20 @@ export function WidgetView({
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/90 px-2.5 py-2.5 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[8.5px] sm:text-[9.5px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
-                Avg
+            <button
+              type="button"
+              onClick={openSplits}
+              className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/90 px-2.5 py-2.5 flex flex-col items-start justify-between min-w-0 text-left hover:opacity-90 tactile-press"
+              title="Open Splits 1-on-1"
+            >
+              <span className="type-eyebrow text-[8.5px] sm:text-[9.5px] text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap flex items-center gap-1 w-full">
+                <Users className="w-3 h-3 shrink-0" />
+                <span className="truncate">1-on-1</span>
               </span>
-              <p className="font-num text-[clamp(0.8rem,3.1vw,1rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
-                {formatINR(stats.dailyAverage, hide, dec, sym)}
+              <p className="text-[10px] font-bold text-[#141923] dark:text-white mt-2 truncate">
+                Open Splits ↗
               </p>
-            </div>
+            </button>
 
             <button
               type="button"
@@ -229,12 +287,12 @@ export function WidgetView({
         </div>
       )}
 
-      {/* KWGT Live Data Setup Panel */}
+      {/* KWGT Live Data & Icons Setup Panel */}
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 border border-black/[0.06] dark:border-white/[0.08] space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-bold text-[#141923] dark:text-white">
             <Smartphone className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
-            <span>KWGT Live Wallpaper Widget Setup</span>
+            <span>KWGT Widget &amp; Battery-Fast Setup</span>
           </div>
           {isSignedIn && onRegenerateToken && (
             <button
@@ -256,11 +314,6 @@ export function WidgetView({
           </p>
         ) : (
           <div className="space-y-2">
-            <p className="text-[11px] text-[#586377] dark:text-[#A6B1C4]">
-              Copy these 3 live formulas into your KWGT <strong>Text</strong> items, and set the 4th button’s{' '}
-              <strong>Touch → Open link</strong> to the Add Expense link:
-            </p>
-
             {formulas.map((f) => (
               <div
                 key={f.id}
@@ -297,6 +350,20 @@ export function WidgetView({
 
             <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
               <span className="text-[11px] font-semibold text-[#141923] dark:text-white truncate">
+                Splits 1-on-1 Touch Link (?tab=splits&amp;kind=person)
+              </span>
+              <button
+                type="button"
+                onClick={() => void copyItem('splits1on1', splits1on1Url)}
+                className="px-2.5 py-1 rounded-xl accent-soft-pill text-[11px] font-semibold flex items-center gap-1 shrink-0 tactile-press"
+              >
+                {copiedKey === 'splits1on1' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                {copiedKey === 'splits1on1' ? 'Copied!' : 'Copy'}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
+              <span className="text-[11px] font-semibold text-[#141923] dark:text-white truncate">
                 Add Expense Touch Link (?add=1)
               </span>
               <button
@@ -307,6 +374,21 @@ export function WidgetView({
                 {copiedKey === 'addLink' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                 {copiedKey === 'addLink' ? 'Copied!' : 'Copy'}
               </button>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] space-y-1.5 text-[11px] text-[#586377] dark:text-[#A6B1C4] leading-relaxed">
+              <p className="font-bold text-[#141923] dark:text-white">
+                How to add Icons &amp; Instant Refresh in KWGT:
+              </p>
+              <p>
+                • <strong>Top-right Refresh icon:</strong> In KWGT tap <strong>+ → FontIcon</strong> → Set: <strong>Material</strong> → Icon: <strong>refresh</strong>. Set <strong>Touch → Single → Kustom Action → Force Update (Text/RSS)</strong>. (Zero battery drain when idle, 1-tap instant update!)
+              </p>
+              <p>
+                • <strong>Splits 1-on-1 icon:</strong> Tap <strong>+ → FontIcon</strong> → Set: <strong>Material</strong> → Icon: <strong>group</strong> (or <strong>people</strong>). Set <strong>Touch → Single → Open Link</strong> → paste the <strong>Splits 1-on-1 Touch Link</strong> above.
+              </p>
+              <p>
+                • <strong>Why KWGT background refresh feels slow:</strong> KWGT throttles network polling to save battery. Keep KWGT → Settings → Network Refresh reasonable and tap your top-right Refresh icon right after logging!
+              </p>
             </div>
           </div>
         )}

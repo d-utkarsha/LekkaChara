@@ -636,3 +636,133 @@ export function exportSplitReportPdf(
   addPageFooters(doc, `Split Group: ${group.name}`);
   doc.save(`LekkaChara_Split_${group.name.replace(/\s+/g, '_')}.pdf`);
 }
+
+export function exportYearlyReportPdf(
+  expenses: Expense[],
+  year: number,
+  ownerName = 'Personal',
+  currencySymbol: CurrencySymbol = '₹'
+) {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const left = 44;
+  const right = 550;
+  const width = right - left;
+  let y = 44;
+
+  const yearPrefix = `${year}-`;
+  const yearExps = expenses.filter((e) => e.expenseDate.startsWith(yearPrefix));
+  let yrRegular = 0;
+  let yrExtra = 0;
+  const catMap = new Map<string, number>();
+  for (const e of yearExps) {
+    if (e.isExtra) yrExtra += e.amount;
+    else yrRegular += e.amount;
+    catMap.set(e.categoryName, (catMap.get(e.categoryName) ?? 0) + e.amount);
+  }
+  const yrGrand = yrRegular + yrExtra;
+
+  doc.setFillColor(230, 244, 238);
+  doc.roundedRect(left, y - 12, width, 64, 10, 10, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(18);
+  doc.setTextColor(23, 28, 38);
+  doc.text(`LekkaChara — ${year} Yearly Financial Report`, left + 16, y + 12);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(80, 95, 112);
+  doc.text(
+    `Year: ${year} (12 Months)  |  Account: ${ownerName}  |  Generated: ${new Date().toLocaleDateString('en-GB')}`,
+    left + 16,
+    y + 32
+  );
+  y += 72;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(23, 28, 38);
+  doc.text('3 Key Annual Highlights (Daily, Extra & Grand Total)', left, y);
+  y += 12;
+
+  const cards: Array<{
+    label: string;
+    value: string;
+    fill: [number, number, number];
+    ink: [number, number, number];
+  }> = [
+    { label: 'YEAR DAILY', value: formatMoneyPdf(yrRegular, currencySymbol), fill: [230, 244, 238], ink: [37, 103, 80] },
+    { label: 'YEAR EXTRA', value: formatMoneyPdf(yrExtra, currencySymbol), fill: [239, 234, 255], ink: [86, 61, 168] },
+    { label: 'YEAR TOTAL', value: formatMoneyPdf(yrGrand, currencySymbol), fill: [232, 242, 255], ink: [37, 88, 158] },
+  ];
+  const cw = (width - 16) / 3;
+  cards.forEach((c, i) => {
+    const cx = left + i * (cw + 8);
+    doc.setFillColor(...c.fill);
+    doc.roundedRect(cx, y, cw, 56, 8, 8, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...c.ink);
+    doc.text(c.label, cx + 10, y + 18);
+    doc.setFontSize(13.5);
+    doc.text(c.value, cx + 10, y + 40);
+  });
+  y += 76;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(23, 28, 38);
+  doc.text('Month-by-Month Breakdown', left, y);
+  y += 16;
+
+  doc.setFontSize(9.5);
+  MONTH_NAMES.forEach((mName, mIdx) => {
+    const ym = `${year}-${String(mIdx + 1).padStart(2, '0')}`;
+    let d = 0;
+    let x = 0;
+    for (const e of yearExps) {
+      if (!e.expenseDate.startsWith(ym)) continue;
+      if (e.isExtra) x += e.amount;
+      else d += e.amount;
+    }
+    if (mIdx % 2 === 1) {
+      doc.setFillColor(248, 250, 253);
+      doc.rect(left, y - 11, width, 16, 'F');
+    }
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(23, 28, 38);
+    doc.text(mName, left + 8, y);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(65, 76, 94);
+    doc.text(
+      `Daily: ${formatMoneyPdf(d, currencySymbol)}   |   Extra: ${formatMoneyPdf(x, currencySymbol)}   |   Total: ${formatMoneyPdf(d + x, currencySymbol)}`,
+      right - 8,
+      y,
+      { align: 'right' }
+    );
+    y += 17;
+  });
+
+  y += 14;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(23, 28, 38);
+  doc.text('Top Categories of the Year', left, y);
+  y += 16;
+  doc.setFontSize(9.5);
+  const sortedCats = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  for (const [cat, total] of sortedCats) {
+    if (y > 770) {
+      doc.addPage();
+      y = 48;
+    }
+    const pct = yrGrand > 0 ? Math.round((total / yrGrand) * 100) : 0;
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(35, 44, 58);
+    doc.text(cat, left + 8, y);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`${pct}%  |  ${formatMoneyPdf(total, currencySymbol)}`, right - 8, y, { align: 'right' });
+    y += 16;
+  }
+
+  addPageFooters(doc, `Yearly Report ${year}`);
+  doc.save(`LekkaChara_Annual_${year}.pdf`);
+}

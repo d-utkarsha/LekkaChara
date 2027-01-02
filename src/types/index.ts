@@ -155,6 +155,11 @@ export interface AppSettings {
   reminderTime: string; // HH:MM (24h), default "22:00"
   reminderOnlyIfNoExpenseToday: boolean;
   reminderMessage: string;
+  splitNotifyEnabled: boolean;
+  reportEmailEnabled: boolean;
+  reportNotifyEnabled: boolean;
+  reportTime: string; // HH:MM (24h), default "09:00"
+  reportEmails: string[]; // Extra recipient emails (default login email is always included)
 }
 
 export interface ParsedSmsResult {

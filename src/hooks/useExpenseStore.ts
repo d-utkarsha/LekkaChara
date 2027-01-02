@@ -25,6 +25,7 @@ import {
   type RawSplitGroupRow,
 } from '../lib/splitNormalize';
 import { supabase } from '../lib/supabase';
+import { notifySplitMembersInBackground } from '../lib/webPush';
 import type {
   AppSettings,
   Category,
@@ -91,6 +92,11 @@ const DEFAULT_SETTINGS: AppSettings = {
   reminderTime: '22:00',
   reminderOnlyIfNoExpenseToday: true,
   reminderMessage: "Did you miss logging any expense today?",
+  splitNotifyEnabled: true,
+  reportEmailEnabled: true,
+  reportNotifyEnabled: true,
+  reportTime: '09:00',
+  reportEmails: [],
 };
 
 function loadLocalSnapshot(): LocalSnapshot {
@@ -719,12 +725,16 @@ export function useExpenseStore() {
     [flushPendingQueue]
   );
 
-  // Debounced Realtime listener for all cloud tables + fast foreground sync
+  // Battery-optimized Realtime listener: only holds WebSocket open while app is visible
   useEffect(() => {
     if (!supabase || !user) return;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let lastFullSyncAt = Date.now();
+
     const scheduleFullRefresh = () => {
       if (realtimeTimerRef.current) window.clearTimeout(realtimeTimerRef.current);
       realtimeTimerRef.current = window.setTimeout(() => {
+        lastFullSyncAt = Date.now();
         void fetchCloudData(user);
       }, 350);
     };
@@ -732,39 +742,64 @@ export function useExpenseStore() {
       if (splitRealtimeTimerRef.current) window.clearTimeout(splitRealtimeTimerRef.current);
       splitRealtimeTimerRef.current = window.setTimeout(() => {
         void refreshSplitsOnly(user);
-      }, 120);
+      }, 150);
     };
-    const channel = supabase
-      .channel('lekkachara_full_sync')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'split_expenses' }, scheduleSplitRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'split_groups' }, scheduleSplitRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'split_group_access' }, scheduleSplitRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, scheduleFullRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'monthly_budgets' }, scheduleFullRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, scheduleFullRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'recurring_expenses' }, scheduleFullRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleFullRefresh)
-      .subscribe();
 
-    const onVisible = () => {
-      if (document.visibilityState === 'visible' && navigator.onLine) {
-        void refreshSplitsOnly(user);
+    const connectChannel = () => {
+      if (!supabase || channel || !navigator.onLine) return;
+      channel = supabase
+        .channel('lekkachara_full_sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'split_expenses' }, scheduleSplitRefresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'split_groups' }, scheduleSplitRefresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'split_group_access' }, scheduleSplitRefresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, scheduleFullRefresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'monthly_budgets' }, scheduleFullRefresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, scheduleFullRefresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'recurring_expenses' }, scheduleFullRefresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleFullRefresh)
+        .subscribe();
+    };
+
+    const disconnectChannel = () => {
+      if (realtimeTimerRef.current) {
+        window.clearTimeout(realtimeTimerRef.current);
+        realtimeTimerRef.current = null;
+      }
+      if (splitRealtimeTimerRef.current) {
+        window.clearTimeout(splitRealtimeTimerRef.current);
+        splitRealtimeTimerRef.current = null;
+      }
+      if (channel && supabase) {
+        const ch = channel;
+        channel = null;
+        void supabase.removeChannel(ch);
       }
     };
-    const onFocus = () => {
-      if (navigator.onLine) {
-        void refreshSplitsOnly(user);
+
+    if (document.visibilityState === 'visible') {
+      connectChannel();
+    }
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        connectChannel();
+        if (navigator.onLine) {
+          if (Date.now() - lastFullSyncAt > 60_000) {
+            lastFullSyncAt = Date.now();
+            void fetchCloudData(user);
+          } else {
+            void refreshSplitsOnly(user);
+          }
+        }
+      } else {
+        disconnectChannel();
       }
     };
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', onFocus);
 
     return () => {
-      if (realtimeTimerRef.current) window.clearTimeout(realtimeTimerRef.current);
-      if (splitRealtimeTimerRef.current) window.clearTimeout(splitRealtimeTimerRef.current);
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', onFocus);
-      void supabase?.removeChannel(channel);
+      disconnectChannel();
     };
   }, [user, fetchCloudData, refreshSplitsOnly]);
 
@@ -1777,6 +1812,19 @@ export function useExpenseStore() {
         user
       );
 
+      if (user) {
+        void notifySplitMembersInBackground({
+          groupId: created.groupId,
+          action: created.isSettlement ? 'settled' : 'added',
+          title: created.title,
+          amount: created.amount,
+          categoryName: created.categoryName,
+          paidByMemberId: created.paidByMemberId,
+          splits: created.splits,
+          isSettlement: created.isSettlement,
+        });
+      }
+
       const sym = snapshotRef.current.settings.currencySymbol;
       pushUndo(
         created.isSettlement ? `Settled ${sym}${created.amount}` : `Split saved · ${created.title}`,
@@ -1827,6 +1875,20 @@ export function useExpenseStore() {
         },
         user
       );
+
+      if (user && previous && (patch.amount !== undefined || patch.splits !== undefined || patch.title !== undefined)) {
+        const merged = { ...previous, ...patch };
+        void notifySplitMembersInBackground({
+          groupId: merged.groupId,
+          action: 'updated',
+          title: merged.title,
+          amount: merged.amount,
+          categoryName: merged.categoryName,
+          paidByMemberId: merged.paidByMemberId,
+          splits: merged.splits,
+          isSettlement: merged.isSettlement,
+        });
+      }
 
       if (previous) {
         pushUndo(`Updated split "${previous.title}"`, async () => {

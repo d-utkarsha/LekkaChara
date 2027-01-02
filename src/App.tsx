@@ -7,13 +7,11 @@ import {
   EyeOff,
   Gauge,
   LayoutGrid,
-  Moon,
   Plus,
   RefreshCw,
   RotateCcw,
   Settings,
   Sparkles,
-  Sun,
   Users,
   Wallet,
   X,
@@ -31,9 +29,10 @@ import { useExpenseStore } from './hooks/useExpenseStore';
 import { ACCENT_PRESETS, APP_NAME, APP_TAGLINE } from './lib/constants';
 import { toISODate, toYearMonth } from './lib/finance';
 import { showExpenseReminderNotification } from './lib/notifications';
+import { exportMonthlyStatementPdf, exportYearlyReportPdf } from './lib/pdfExport';
 import { syncPushSubscriptionToCloud } from './lib/webPush';
 import { playModalOpenChime, playPopTick } from './lib/sound';
-import type { Expense, SectionTab } from './types';
+import type { Expense, GroupKind, SectionTab } from './types';
 
 function readInitialQuickAdd(): Partial<Omit<Expense, 'id' | 'createdAt'>> | null {
   const params = new URLSearchParams(window.location.search);
@@ -62,9 +61,33 @@ function readInitialTab(fallback: SectionTab): SectionTab {
   return fallback;
 }
 
+function readInitialSplitTarget(): { groupId?: string; kind?: GroupKind } | null {
+  const params = new URLSearchParams(window.location.search);
+  const group = params.get('group') || undefined;
+  const kindRaw = params.get('kind');
+  const kind: GroupKind | undefined =
+    kindRaw === 'person' || kindRaw === 'trip' || kindRaw === 'group' ? kindRaw : undefined;
+  return group || kind ? { groupId: group, kind } : null;
+}
+
+function readInitialReportTarget(): { ym: string; yearly?: number } | null {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('report') !== 'monthly') return null;
+  const ym = params.get('ym');
+  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return null;
+  const yrRaw = Number(params.get('yearly'));
+  return { ym, yearly: Number.isFinite(yrRaw) && yrRaw > 2000 ? yrRaw : undefined };
+}
+
 export function App() {
   const store = useExpenseStore();
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(() => readInitialJoinCode());
+  const [splitTarget, setSplitTarget] = useState<{ groupId?: string; kind?: GroupKind } | null>(() =>
+    readInitialSplitTarget()
+  );
+  const [pendingReport, setPendingReport] = useState<{ ym: string; yearly?: number } | null>(() =>
+    readInitialReportTarget()
+  );
   const [widgetMode, setWidgetMode] = useState<boolean>(
     () => new URLSearchParams(window.location.search).get('widget') === '1'
   );
@@ -128,26 +151,84 @@ export function App() {
     swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
   };
 
-  // Listen for notification click message from Service Worker to open Quick Add directly
+  // Listen for notification click messages from Service Worker (Quick Add, Split redirect, or Monthly PDF report)
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     const onMsg = (e: MessageEvent) => {
-      if (e.data && e.data.type === 'OPEN_QUICK_ADD') {
+      if (!e.data) return;
+      if (e.data.type === 'OPEN_QUICK_ADD') {
+        setWidgetMode(false);
         setEditingExpense(null);
         setPrefill(null);
         setQuickAddOpen(true);
+      } else if (e.data.type === 'OPEN_NOTIFICATION_URL' && typeof e.data.url === 'string') {
+        try {
+          const parsed = new URL(e.data.url);
+          const tab = parsed.searchParams.get('tab');
+          const group = parsed.searchParams.get('group') || undefined;
+          const kindRaw = parsed.searchParams.get('kind');
+          const kind: GroupKind | undefined =
+            kindRaw === 'person' || kindRaw === 'trip' || kindRaw === 'group' ? kindRaw : undefined;
+          if (tab === 'splits' || group || kind) {
+            setWidgetMode(false);
+            setActiveTab('splits');
+            setSplitTarget({ groupId: group, kind });
+            void store.refreshSplits();
+          }
+          if (parsed.searchParams.get('report') === 'monthly') {
+            const ym = parsed.searchParams.get('ym');
+            const yr = Number(parsed.searchParams.get('yearly'));
+            if (ym && /^\d{4}-\d{2}$/.test(ym)) {
+              setPendingReport({ ym, yearly: Number.isFinite(yr) && yr > 2000 ? yr : undefined });
+            }
+          }
+        } catch {
+          // Ignore malformed URL
+        }
       }
     };
     navigator.serviceWorker.addEventListener('message', onMsg);
     return () => navigator.serviceWorker.removeEventListener('message', onMsg);
-  }, []);
+  }, [store]);
 
-  // Configurable Daily Reminder Scheduler (e.g., 10:00 PM / 22:00)
+  // Auto-generate & download previous month (and Jan 1 yearly) PDF when opened from 1st-of-month push
+  useEffect(() => {
+    if (!pendingReport || store.syncing) return;
+    const { ym, yearly } = pendingReport;
+    const timer = window.setTimeout(() => {
+      setPendingReport(null);
+      const b = store.getMonthBudget(ym);
+      exportMonthlyStatementPdf(
+        store.expenses,
+        ym,
+        b,
+        store.settings.displayName || 'Personal',
+        store.settings.currencySymbol
+      );
+      if (yearly) {
+        exportYearlyReportPdf(
+          store.expenses,
+          yearly,
+          store.settings.displayName || 'Personal',
+          store.settings.currencySymbol
+        );
+      }
+      setJoinBanner(
+        yearly
+          ? `Downloaded ${ym} Monthly & ${yearly} Yearly PDF reports!`
+          : `Downloaded ${ym} Monthly PDF report!`
+      );
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [pendingReport, store]);
+
+  // Battery-optimized Daily Reminder Scheduler (single scheduled timer + visibility check; no background interval polling)
   useEffect(() => {
     if (!store.settings.reminderEnabled) return;
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
 
     const REMINDER_SENT_KEY = 'lekkachara_last_reminded_date';
+    let scheduledTimer: number | null = null;
 
     const checkAndNotify = () => {
       const now = new Date();
@@ -168,7 +249,14 @@ export function App() {
         0
       );
 
-      if (now.getTime() < targetDate.getTime()) return;
+      const diffMs = targetDate.getTime() - now.getTime();
+      if (diffMs > 0) {
+        if (scheduledTimer) window.clearTimeout(scheduledTimer);
+        if (diffMs <= 12 * 3600_000) {
+          scheduledTimer = window.setTimeout(checkAndNotify, diffMs + 500);
+        }
+        return;
+      }
 
       if (store.settings.reminderOnlyIfNoExpenseToday) {
         const loggedToday = store.expenses.some((e) => e.expenseDate === todayISO);
@@ -186,14 +274,13 @@ export function App() {
     };
 
     checkAndNotify();
-    const interval = window.setInterval(checkAndNotify, 30000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') checkAndNotify();
     };
     document.addEventListener('visibilitychange', onVisible);
 
     return () => {
-      window.clearInterval(interval);
+      if (scheduledTimer) window.clearTimeout(scheduledTimer);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [
@@ -204,7 +291,7 @@ export function App() {
     store.expenses,
   ]);
 
-  // Keep cloud Web Push subscription synced so daily reminders fire even when app is closed
+  // Keep cloud Web Push subscription synced for reminders, split alerts & monthly report notifications
   const { user, undoToast, dismissUndoToast } = store;
   useEffect(() => {
     if (!user?.id) return;
@@ -215,6 +302,9 @@ export function App() {
         reminderTime: store.settings.reminderTime,
         reminderOnlyIfNoExpenseToday: store.settings.reminderOnlyIfNoExpenseToday,
         reminderMessage: store.settings.reminderMessage,
+        splitNotifyEnabled: store.settings.splitNotifyEnabled,
+        reportNotifyEnabled: store.settings.reportNotifyEnabled,
+        reportTime: store.settings.reportTime,
       },
       requestIfUnset: false,
     });
@@ -224,11 +314,21 @@ export function App() {
     store.settings.reminderTime,
     store.settings.reminderOnlyIfNoExpenseToday,
     store.settings.reminderMessage,
+    store.settings.splitNotifyEnabled,
+    store.settings.reportNotifyEnabled,
+    store.settings.reportTime,
   ]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('add') === '1' || params.get('join')) {
+    if (
+      params.get('add') === '1' ||
+      params.get('join') ||
+      params.get('tab') ||
+      params.get('group') ||
+      params.get('kind') ||
+      params.get('report')
+    ) {
       window.history.replaceState({}, '', window.location.pathname);
     }
   }, []);
@@ -257,15 +357,17 @@ export function App() {
 
   const budgetConfig = store.getMonthBudget(selectedYM);
   const accent = ACCENT_PRESETS[store.settings.accentPreset] ?? ACCENT_PRESETS.sage;
-  const isDarkActive =
-    store.settings.themePreference === 'dark' ||
-    (store.settings.themePreference === 'system' &&
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches);
 
-  const toggleLightDark = () => {
+  const handleGlobalRefresh = () => {
     playPopTick(store.settings.soundEffects);
-    void store.updateSettings({ themePreference: isDarkActive ? 'light' : 'dark' });
+    if (store.user) {
+      void store.refreshCloud();
+    }
+  };
+
+  const handleGlobalUndo = () => {
+    if (store.undoHistory.length === 0) return;
+    void store.triggerUndo(store.undoHistory[0]);
   };
 
   const switchTab = (tab: SectionTab) => {
@@ -374,18 +476,37 @@ export function App() {
         </div>
 
         <div className="space-y-2">
-          {store.undoHistory.length > 0 && (
+          <div className="space-y-1.5">
             <button
               type="button"
-              onClick={() => void store.triggerUndo(store.undoHistory[0])}
-              className="w-full px-3.5 py-2 rounded-2xl bg-[#FFF5DF] dark:bg-[#382F1B] text-xs font-semibold text-[#A66E12] dark:text-[#F5CC7A] flex items-center justify-between"
+              onClick={handleGlobalRefresh}
+              disabled={store.syncing || !store.user}
+              className="w-full px-3.5 py-2.5 rounded-2xl btn-ghost text-sm font-medium flex items-center gap-3 tactile-press disabled:opacity-50"
+              title="Refresh all synced data"
             >
-              <span className="truncate">Undo: {store.undoHistory[0].label}</span>
-              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+              <RefreshCw className={`w-4 h-4 ${store.syncing ? 'animate-spin' : ''}`} />
+              <span>{store.syncing ? 'Refreshing...' : 'Refresh All'}</span>
             </button>
-          )}
 
-          <div className="space-y-1.5">
+            <button
+              type="button"
+              onClick={handleGlobalUndo}
+              disabled={store.undoHistory.length === 0}
+              className={`w-full px-3.5 py-2.5 rounded-2xl text-sm font-medium flex items-center justify-between gap-2 tactile-press ${
+                store.undoHistory.length > 0
+                  ? 'bg-[#FFF5DF] dark:bg-[#382F1B] text-[#A66E12] dark:text-[#F5CC7A]'
+                  : 'btn-ghost opacity-50'
+              }`}
+              title={store.undoHistory[0] ? `Undo: ${store.undoHistory[0].label}` : 'Nothing to undo'}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <RotateCcw className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {store.undoHistory[0] ? `Undo: ${store.undoHistory[0].label}` : 'Undo'}
+                </span>
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={() => store.updateSettings({ hideAmounts: !store.settings.hideAmounts })}
@@ -394,15 +515,6 @@ export function App() {
             >
               {store.settings.hideAmounts ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               <span>{store.settings.hideAmounts ? 'Show Amounts' : 'Hide Amounts'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={toggleLightDark}
-              className="w-full px-3.5 py-2.5 rounded-2xl btn-ghost text-sm font-medium flex items-center gap-3 tactile-press"
-              title="Toggle theme"
-            >
-              {isDarkActive ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              <span>{isDarkActive ? 'Light Mode' : 'Dark Mode'}</span>
             </button>
           </div>
 
@@ -435,25 +547,36 @@ export function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            {store.undoHistory.length > 0 && (
-              <button
-                type="button"
-                onClick={() => void store.triggerUndo(store.undoHistory[0])}
-                className="p-2 rounded-full bg-[#FFF5DF] dark:bg-[#382F1B] text-[#A66E12] dark:text-[#F5CC7A] shadow-xs"
-                title={`Undo: ${store.undoHistory[0].label}`}
-              >
-                <RotateCcw className="w-4 h-4" />
-              </button>
-            )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleGlobalUndo}
+              disabled={store.undoHistory.length === 0}
+              className={`p-2 rounded-full shadow-xs transition tactile-press ${
+                store.undoHistory.length > 0
+                  ? 'bg-[#FFF5DF] dark:bg-[#382F1B] text-[#A66E12] dark:text-[#F5CC7A]'
+                  : 'bg-white dark:bg-[#161B26] text-[#9AA5B8] opacity-60'
+              }`}
+              title={
+                store.undoHistory[0] ? `Undo: ${store.undoHistory[0].label}` : 'Global Undo (nothing to undo)'
+              }
+              aria-label="Global undo"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
 
             <button
               type="button"
-              onClick={toggleLightDark}
-              className="p-2 rounded-full bg-white dark:bg-[#161B26] text-[#647084] shadow-xs"
-              title="Toggle Light/Dark theme"
+              onClick={handleGlobalRefresh}
+              disabled={store.syncing || !store.user}
+              className="p-2 rounded-full bg-white dark:bg-[#161B26] text-[#586377] dark:text-[#A6B1C4] shadow-xs tactile-press disabled:opacity-50"
+              title="Global Refresh (sync all data)"
+              aria-label="Global refresh"
             >
-              {isDarkActive ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              <RefreshCw
+                className={`w-4 h-4 ${store.syncing ? 'animate-spin' : ''}`}
+                style={store.syncing ? { color: 'var(--accent-primary)' } : undefined}
+              />
             </button>
 
             <button
@@ -527,9 +650,17 @@ export function App() {
               budgetConfig={budgetConfig}
               settings={store.settings}
               isSignedIn={Boolean(store.user)}
+              syncing={store.syncing}
               widgetToken={store.widgetToken}
               onRegenerateToken={store.regenerateWidgetToken}
+              onRefreshCloud={store.refreshCloud}
               onOpenCustomAdd={() => openNewAdd()}
+              onOpenSplits1on1={() => {
+                setWidgetMode(false);
+                setSplitTarget({ kind: 'person' });
+                setActiveTab('splits');
+                void store.refreshSplits();
+              }}
               onExitWidget={() => {
                 setWidgetMode(false);
                 if (new URLSearchParams(window.location.search).get('widget') === '1') {
@@ -606,10 +737,10 @@ export function App() {
               settings={store.settings}
               isSignedIn={Boolean(store.user)}
               currentUserId={store.user?.id ?? null}
-              syncing={store.syncing}
-              onRefreshSplits={store.refreshSplits}
               initialJoinCode={store.user ? pendingJoinCode : null}
               onClearInitialJoinCode={() => setPendingJoinCode(null)}
+              initialGroupTarget={splitTarget}
+              onClearGroupTarget={() => setSplitTarget(null)}
               onAddGroup={store.addGroup}
               onUpdateGroup={store.updateGroup}
               onDeleteGroup={store.deleteGroup}
@@ -701,23 +832,24 @@ export function App() {
         </div>
       )}
 
-      {/* Mobile Floating Bottom Tab Bar */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/92 dark:bg-[#161B26]/94 backdrop-blur-xl border-t border-black/5 dark:border-white/5 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5">
-        <div className="max-w-md mx-auto grid grid-cols-5 items-center">
+      {/* Mobile Floating Pill Bottom Tab Bar */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-1 pointer-events-none">
+        <div className="max-w-md mx-auto pointer-events-auto rounded-full bg-white/94 dark:bg-[#161B26]/95 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.09] shadow-xl px-2 py-1.5 grid grid-cols-5 items-center gap-1">
           {navItems.slice(0, 2).map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active = activeTab === item.id && !widgetMode;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => switchTab(item.id)}
-                style={active ? { color: accent.primary } : undefined}
-                className={`flex flex-col items-center py-1 font-label text-[10px] font-semibold transition ${
-                  active ? '' : 'text-[#647084] dark:text-[#9AA5B8]'
+                className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-full font-label text-[10px] font-semibold transition tactile-press ${
+                  active
+                    ? 'accent-soft-pill shadow-2xs'
+                    : 'text-[#647084] dark:text-[#9AA5B8]'
                 }`}
               >
-                <Icon className="w-5 h-5 mb-0.5" />
+                <Icon className="w-4 h-4 mb-0.5" />
                 <span>{item.label}</span>
               </button>
             );
@@ -728,7 +860,7 @@ export function App() {
               type="button"
               onClick={() => openNewAdd()}
               style={{ backgroundColor: accent.primary }}
-              className="-mt-6 w-13 h-13 rounded-full text-white shadow-lg flex items-center justify-center active:scale-95 transition"
+              className="-mt-6 w-12 h-12 rounded-full text-white shadow-lg ring-4 ring-[#F5F7FC] dark:ring-[#0D1017] flex items-center justify-center active:scale-95 transition"
               aria-label="Quick add expense"
             >
               <Plus className="w-6 h-6" />
@@ -737,18 +869,19 @@ export function App() {
 
           {navItems.slice(2).map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active = activeTab === item.id && !widgetMode;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => switchTab(item.id)}
-                style={active ? { color: accent.primary } : undefined}
-                className={`flex flex-col items-center py-1 font-label text-[10px] font-semibold transition ${
-                  active ? '' : 'text-[#647084] dark:text-[#9AA5B8]'
+                className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-full font-label text-[10px] font-semibold transition tactile-press ${
+                  active
+                    ? 'accent-soft-pill shadow-2xs'
+                    : 'text-[#647084] dark:text-[#9AA5B8]'
                 }`}
               >
-                <Icon className="w-5 h-5 mb-0.5" />
+                <Icon className="w-4 h-4 mb-0.5" />
                 <span>{item.label}</span>
               </button>
             );

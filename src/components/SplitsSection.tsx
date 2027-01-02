@@ -12,7 +12,6 @@ import {
   ListChecks,
   LogOut,
   Plus,
-  RefreshCw,
   Search,
   Share2,
   ShieldCheck,
@@ -20,6 +19,7 @@ import {
   Trash2,
   UserPlus,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import {
@@ -68,10 +68,10 @@ interface SplitsSectionProps {
   settings: AppSettings;
   isSignedIn: boolean;
   currentUserId?: string | null;
-  syncing?: boolean;
-  onRefreshSplits?: () => Promise<void>;
   initialJoinCode?: string | null;
   onClearInitialJoinCode?: () => void;
+  initialGroupTarget?: { groupId?: string; kind?: GroupKind } | null;
+  onClearGroupTarget?: () => void;
   onAddGroup: (g: Omit<SplitGroup, 'id' | 'createdAt'>) => Promise<SplitGroup>;
   onUpdateGroup: (id: string, patch: Partial<SplitGroup>) => Promise<void>;
   onDeleteGroup: (id: string) => Promise<void>;
@@ -102,10 +102,10 @@ export function SplitsSection({
   settings,
   isSignedIn,
   currentUserId,
-  syncing = false,
-  onRefreshSplits,
   initialJoinCode,
   onClearInitialJoinCode,
+  initialGroupTarget,
+  onClearGroupTarget,
   onAddGroup,
   onUpdateGroup,
   onDeleteGroup,
@@ -129,8 +129,7 @@ export function SplitsSection({
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const [manualRefreshing, setManualRefreshing] = useState(false);
-  const [refreshBadge, setRefreshBadge] = useState(false);
+  const [portfolioOpen, setPortfolioOpen] = useState(false);
 
   // Join by Invite Code Modal (2-step Lookup -> Identity Selection)
   const [joinOpen, setJoinOpen] = useState(false);
@@ -188,18 +187,29 @@ export function SplitsSection({
     [groups, categoryTab]
   );
 
-  const handleManualRefresh = async () => {
-    if (!onRefreshSplits || manualRefreshing) return;
-    playPopTick(settings.soundEffects);
-    setManualRefreshing(true);
-    try {
-      await onRefreshSplits();
-      setRefreshBadge(true);
-      window.setTimeout(() => setRefreshBadge(false), 1800);
-    } finally {
-      setManualRefreshing(false);
+  // Navigate directly to a specific split workspace or category when opened from notification / widget
+  useEffect(() => {
+    if (!initialGroupTarget) return;
+    const { groupId, kind } = initialGroupTarget;
+    if (groupId) {
+      const target = groups.find((g) => g.id === groupId);
+      if (target) {
+        const t = window.setTimeout(() => {
+          setCategoryTab(target.groupType);
+          setActiveGroupId(target.id);
+          onClearGroupTarget?.();
+        }, 0);
+        return () => window.clearTimeout(t);
+      }
     }
-  };
+    if (kind) {
+      const t = window.setTimeout(() => {
+        setCategoryTab(kind);
+        onClearGroupTarget?.();
+      }, 0);
+      return () => window.clearTimeout(t);
+    }
+  }, [initialGroupTarget, groups, onClearGroupTarget]);
 
   // Aggregate Pay / Receive totals across 1-on-1, Trip, and Group workspaces
   const overallPortfolio = useMemo(() => {
@@ -794,21 +804,6 @@ export function SplitsSection({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {isSignedIn && onRefreshSplits && (
-              <button
-                type="button"
-                onClick={() => void handleManualRefresh()}
-                disabled={manualRefreshing || syncing}
-                className="py-2 px-3 btn-ghost border border-black/8 dark:border-white/10 text-xs flex items-center gap-1.5 tactile-press disabled:opacity-60"
-                title="Refresh splits & member join status"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 shrink-0 ${manualRefreshing || syncing ? 'animate-spin' : ''}`}
-                  style={{ color: 'var(--accent-primary)' }}
-                />
-                <span>{refreshBadge ? 'Updated' : manualRefreshing || syncing ? 'Syncing' : 'Refresh'}</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={openJoinModal}
@@ -817,6 +812,19 @@ export function SplitsSection({
               <Link2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
               <span>Join</span>
             </button>
+            {groups.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  playModalOpenChime(settings.soundEffects);
+                  setPortfolioOpen(true);
+                }}
+                className="py-2 px-3 btn-soft text-xs font-semibold flex items-center gap-1.5 tactile-press"
+              >
+                <Wallet className="w-3.5 h-3.5 shrink-0" />
+                <span>Pay &amp; Receive</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => openNewGroupModal(categoryTab)}
@@ -865,9 +873,9 @@ export function SplitsSection({
           })}
         </div>
 
-        {/* Clean Wrapping Member / Trip / Group Chips */}
+        {/* Even 2-Col / 3-Col Member / Trip / Group Chips */}
         {categoryGroups.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-0.5">
             {categoryGroups.map((g) => {
               const isActive = activeGroup?.id === g.id;
               const stats = getGroupJoinStats(g);
@@ -882,14 +890,16 @@ export function SplitsSection({
                     setCatFilter('All');
                     setMemberFilter('All');
                   }}
-                  className={`px-3 py-1.5 rounded-xl font-label text-xs font-semibold flex items-center gap-1.5 tactile-press max-w-full ${
+                  className={`w-full px-3 py-2 rounded-2xl font-label text-xs font-semibold flex items-center justify-between gap-2 tactile-press min-w-0 ${
                     isActive
                       ? 'btn-soft ring-1 ring-[var(--accent-primary)]/40'
-                      : 'btn-ghost'
+                      : 'btn-ghost border border-black/[0.04] dark:border-white/[0.06]'
                   }`}
                 >
-                  <span className="text-base shrink-0">{g.avatarEmoji}</span>
-                  <span className="truncate">{displayWorkspaceTitle(g)}</span>
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-base shrink-0">{g.avatarEmoji}</span>
+                    <span className="truncate">{displayWorkspaceTitle(g)}</span>
+                  </span>
                   {isSignedIn && (
                     <span
                       className={`inline-flex items-center gap-1 text-[10px] font-semibold shrink-0 ${
@@ -900,13 +910,13 @@ export function SplitsSection({
                       title={
                         g.isDirectPerson
                           ? stats.otherJoined
-                            ? 'Both joined'
-                            : 'Waiting for friend to join'
-                          : `${stats.joinedCount} of ${stats.totalMembers} joined`
+                            ? 'Joined'
+                            : 'Waiting for join'
+                          : `${stats.joinedCount}/${stats.totalMembers} joined`
                       }
                     >
                       <span
-                        className={`w-1.5 h-1.5 rounded-full ${
+                        className={`w-2 h-2 rounded-full ${
                           stats.otherJoined ? 'bg-[#34A877]' : 'bg-[#E5A93C]'
                         }`}
                       />
@@ -998,31 +1008,32 @@ export function SplitsSection({
                         Invited by {activeGroup.creatorName}
                       </span>
                     )}
-                    {isSignedIn && activeJoinStats && (
+                    {activeGroup.shareCode && (
                       <span
-                        className={`px-2 py-0.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 shrink-0 ${
-                          activeJoinStats.allJoined || activeJoinStats.otherJoined
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 ${
+                          isSignedIn && activeJoinStats && (activeJoinStats.allJoined || activeJoinStats.otherJoined)
                             ? 'bg-[#E6F4EE] text-[#2D755C] dark:bg-[#1E332B] dark:text-[#84D1B5]'
                             : 'bg-[#FFF5DF] text-[#A66E12] dark:bg-[#382F1B] dark:text-[#F5CC7A]'
                         }`}
+                        title={
+                          activeGroup.groupType === 'person'
+                            ? activeJoinStats?.otherJoined
+                              ? 'Invite accepted'
+                              : 'Waiting for peer to accept invite'
+                            : `${activeJoinStats?.joinedCount ?? 1} of ${activeJoinStats?.totalMembers ?? 1} joined`
+                        }
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            activeJoinStats.allJoined || activeJoinStats.otherJoined
+                            isSignedIn && activeJoinStats && (activeJoinStats.allJoined || activeJoinStats.otherJoined)
                               ? 'bg-[#34A877]'
                               : 'bg-[#E5A93C]'
                           }`}
                         />
-                        {activeGroup.groupType === 'person'
-                          ? activeJoinStats.otherJoined
-                            ? 'Joined'
-                            : 'Pending Join'
-                          : `${activeJoinStats.joinedCount}/${activeJoinStats.totalMembers} Joined`}
-                      </span>
-                    )}
-                    {activeGroup.shareCode && (
-                      <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] shrink-0">
                         Code: {activeGroup.shareCode}
+                        {isSignedIn && activeJoinStats && !activeGroup.isDirectPerson
+                          ? ` · ${activeJoinStats.joinedCount}/${activeJoinStats.totalMembers}`
+                          : ''}
                       </span>
                     )}
                   </div>
@@ -1585,131 +1596,146 @@ export function SplitsSection({
         </>
       )}
 
-      {/* SEPARATE PAY & RECEIVE OVERVIEW (1-on-1 / Trip / Group) — Positioned at Bottom */}
-      {groups.length > 0 && (
-        <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 sm:p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="type-eyebrow" style={{ color: 'var(--accent-primary)' }}>
-                Overall Pay &amp; Receive
-              </p>
-              <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
-                Balance Across Splits
-              </h2>
-            </div>
+      {/* Modal: Overall Pay & Receive (Balance Across Splits) */}
+      {portfolioOpen &&
+        groups.length > 0 &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
+            <div className="w-full sm:max-w-lg max-h-[85dvh] overflow-y-auto overflow-x-hidden rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#161B26] p-5 sm:p-6 shadow-2xl animate-sheet-up space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="type-eyebrow" style={{ color: 'var(--accent-primary)' }}>
+                    Overall Pay &amp; Receive
+                  </p>
+                  <h2 className="font-heading text-base font-bold text-[#141923] dark:text-white">
+                    Balance Across Splits
+                  </h2>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="Filter balance scope"
+                    value={scopeFilter}
+                    onChange={(e) => {
+                      playPopTick(settings.soundEffects);
+                      setScopeFilter(e.target.value as SplitScopeFilter);
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-semibold text-[#141923] dark:text-white outline-none"
+                  >
+                    <option value="all">All Workspaces</option>
+                    <option value="person">1-on-1 Only</option>
+                    <option value="trip">Trips Only</option>
+                    <option value="group">Groups Only</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setPortfolioOpen(false)}
+                    className="p-2 rounded-full text-[#647084] hover:bg-black/5 dark:hover:bg-white/10"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
 
-            <select
-              aria-label="Filter balance scope"
-              value={scopeFilter}
-              onChange={(e) => {
-                playPopTick(settings.soundEffects);
-                setScopeFilter(e.target.value as SplitScopeFilter);
-              }}
-              className="px-3 py-1.5 rounded-xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-semibold text-[#141923] dark:text-white outline-none"
-            >
-              <option value="all">Scope: All Workspaces</option>
-              <option value="person">Scope: 1-on-1 Only</option>
-              <option value="trip">Scope: Trips Only</option>
-              <option value="group">Scope: Groups Only</option>
-            </select>
-          </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="rounded-2xl bg-[#E6F4EE]/90 dark:bg-[#1E332B]/85 p-3 flex flex-col justify-between min-w-0">
+                  <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
+                    You Will Get
+                  </span>
+                  <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#256750] dark:text-[#84D1B5] mt-2">
+                    {formatINR(overallPortfolio.toReceive, hideAmounts, decimals, curSymbol)}
+                  </p>
+                </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-2xl bg-[#E6F4EE]/90 dark:bg-[#1E332B]/85 p-3 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate">
-                You Will Get
-              </span>
-              <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#256750] dark:text-[#84D1B5] mt-2">
-                {formatINR(overallPortfolio.toReceive, hideAmounts, decimals, curSymbol)}
-              </p>
-            </div>
+                <div className="rounded-2xl bg-[#FFEAF1]/90 dark:bg-[#3B222C]/85 p-3 flex flex-col justify-between min-w-0">
+                  <span className="type-eyebrow text-[#A8385E] dark:text-[#FF9EBF] whitespace-nowrap truncate">
+                    You Need to Give
+                  </span>
+                  <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#A8385E] dark:text-[#FF9EBF] mt-2">
+                    {formatINR(overallPortfolio.toPay, hideAmounts, decimals, curSymbol)}
+                  </p>
+                </div>
 
-            <div className="rounded-2xl bg-[#FFEAF1]/90 dark:bg-[#3B222C]/85 p-3 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[#A8385E] dark:text-[#FF9EBF] whitespace-nowrap truncate">
-                You Need to Give
-              </span>
-              <p className="font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#A8385E] dark:text-[#FF9EBF] mt-2">
-                {formatINR(overallPortfolio.toPay, hideAmounts, decimals, curSymbol)}
-              </p>
-            </div>
-
-            <div className="rounded-2xl bg-[#E8F2FF]/90 dark:bg-[#1E2E45]/85 p-3 flex flex-col justify-between min-w-0">
-              <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
-                Net Balance
-              </span>
-              <p
-                className={`font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap mt-2 ${
-                  overallPortfolio.netBalance > 0.01
-                    ? 'text-[#256750] dark:text-[#84D1B5]'
-                    : overallPortfolio.netBalance < -0.01
-                    ? 'text-[#A8385E] dark:text-[#FF9EBF]'
-                    : 'text-[#141923] dark:text-white'
-                }`}
-              >
-                {overallPortfolio.netBalance > 0.01 ? '+' : ''}
-                {formatINR(overallPortfolio.netBalance, hideAmounts, decimals, curSymbol)}
-              </p>
-            </div>
-          </div>
-
-          {overallPortfolio.scoped.length === 0 ? (
-            <p className="text-xs text-[#647084] dark:text-[#9AA5B8] py-2">
-              No workspaces in this filter yet.
-            </p>
-          ) : (
-            <div className="space-y-2 pt-0.5">
-              {overallPortfolio.scoped.map(({ group: g, selfNet }) => {
-                const stats = getGroupJoinStats(g);
-                return (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() => {
-                    playPopTick(settings.soundEffects);
-                    setCategoryTab(g.groupType);
-                    setActiveGroupId(g.id);
-                    setCatFilter('All');
-                    setMemberFilter('All');
-                  }}
-                  className={`w-full px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-left text-xs border transition tactile-press ${
-                    activeGroup?.id === g.id
-                      ? 'btn-soft border-[var(--accent-primary)]/40'
-                      : 'btn-ghost border-transparent'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-base shrink-0">{g.avatarEmoji}</span>
-                    <div className="min-w-0">
-                      <span className="font-semibold block truncate">{displayWorkspaceTitle(g)}</span>
-                      <span className="text-xs opacity-70 capitalize">
-                        {g.groupType === 'person' ? '1-on-1' : g.groupType}
-                        {!isGroupCreator(g) && g.creatorName ? ` • by ${g.creatorName}` : ''}
-                        {isSignedIn ? ` • ${stats.joinedCount}/${stats.totalMembers} joined` : ''}
-                      </span>
-                    </div>
-                  </div>
-                  <span
-                    className={`font-num text-xs font-bold whitespace-nowrap shrink-0 px-2.5 py-1 rounded-full ${
-                      selfNet > 0.01
-                        ? 'bg-[#E6F4EE] text-[#256750] dark:bg-[#1E332B] dark:text-[#84D1B5]'
-                        : selfNet < -0.01
-                        ? 'bg-[#FFEAF1] text-[#A8385E] dark:bg-[#3B222C] dark:text-[#FF9EBF]'
-                        : 'bg-black/5 dark:bg-white/10 text-[#647084] dark:text-[#9AA5B8]'
+                <div className="rounded-2xl bg-[#E8F2FF]/90 dark:bg-[#1E2E45]/85 p-3 flex flex-col justify-between min-w-0">
+                  <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate">
+                    Net Balance
+                  </span>
+                  <p
+                    className={`font-num text-[clamp(0.95rem,3.6vw,1.15rem)] font-bold tabular-nums leading-none whitespace-nowrap mt-2 ${
+                      overallPortfolio.netBalance > 0.01
+                        ? 'text-[#256750] dark:text-[#84D1B5]'
+                        : overallPortfolio.netBalance < -0.01
+                        ? 'text-[#A8385E] dark:text-[#FF9EBF]'
+                        : 'text-[#141923] dark:text-white'
                     }`}
                   >
-                    {selfNet > 0.01
-                      ? `Get ${formatINR(selfNet, hideAmounts, decimals, curSymbol)}`
-                      : selfNet < -0.01
-                      ? `Give ${formatINR(Math.abs(selfNet), hideAmounts, decimals, curSymbol)}`
-                      : 'Settled'}
-                  </span>
-                </button>
-                );
-              })}
+                    {overallPortfolio.netBalance > 0.01 ? '+' : ''}
+                    {formatINR(overallPortfolio.netBalance, hideAmounts, decimals, curSymbol)}
+                  </p>
+                </div>
+              </div>
+
+              {overallPortfolio.scoped.length === 0 ? (
+                <p className="text-xs text-[#647084] dark:text-[#9AA5B8] py-2">
+                  No workspaces in this filter yet.
+                </p>
+              ) : (
+                <div className="space-y-2 pt-0.5">
+                  {overallPortfolio.scoped.map(({ group: g, selfNet }) => {
+                    const stats = getGroupJoinStats(g);
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => {
+                          playPopTick(settings.soundEffects);
+                          setCategoryTab(g.groupType);
+                          setActiveGroupId(g.id);
+                          setCatFilter('All');
+                          setMemberFilter('All');
+                          setPortfolioOpen(false);
+                        }}
+                        className={`w-full px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-left text-xs border transition tactile-press ${
+                          activeGroup?.id === g.id
+                            ? 'btn-soft border-[var(--accent-primary)]/40'
+                            : 'btn-ghost border-transparent'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="text-base shrink-0">{g.avatarEmoji}</span>
+                          <div className="min-w-0">
+                            <span className="font-semibold block truncate">{displayWorkspaceTitle(g)}</span>
+                            <span className="text-xs opacity-70 capitalize">
+                              {g.groupType === 'person' ? '1-on-1' : g.groupType}
+                              {!isGroupCreator(g) && g.creatorName ? ` • by ${g.creatorName}` : ''}
+                              {isSignedIn ? ` • ${stats.joinedCount}/${stats.totalMembers} joined` : ''}
+                            </span>
+                          </div>
+                        </div>
+                        <span
+                          className={`font-num text-xs font-bold whitespace-nowrap shrink-0 px-2.5 py-1 rounded-full ${
+                            selfNet > 0.01
+                              ? 'bg-[#E6F4EE] text-[#256750] dark:bg-[#1E332B] dark:text-[#84D1B5]'
+                              : selfNet < -0.01
+                              ? 'bg-[#FFEAF1] text-[#A8385E] dark:bg-[#3B222C] dark:text-[#FF9EBF]'
+                              : 'bg-black/5 dark:bg-white/10 text-[#647084] dark:text-[#9AA5B8]'
+                          }`}
+                        >
+                          {selfNet > 0.01
+                            ? `Get ${formatINR(selfNet, hideAmounts, decimals, curSymbol)}`
+                            : selfNet < -0.01
+                            ? `Give ${formatINR(Math.abs(selfNet), hideAmounts, decimals, curSymbol)}`
+                            : 'Settled'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* Modal: Join Shared Group by Code (Lookup + Identity Confirmation Prompt) */}
       {joinOpen &&
