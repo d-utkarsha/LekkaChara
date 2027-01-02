@@ -12,6 +12,7 @@ import {
   ListChecks,
   LogOut,
   Plus,
+  RefreshCw,
   Search,
   Share2,
   ShieldCheck,
@@ -47,6 +48,7 @@ import {
 import { exportSplitGroupToExcel } from '../lib/parsers';
 import { exportSplitReportPdf } from '../lib/pdfExport';
 import { playModalOpenChime, playPopTick } from '../lib/sound';
+import { getDisplayWorkspaceTitle, getGroupJoinStats } from '../lib/splitNormalize';
 import type {
   AppSettings,
   Category,
@@ -66,6 +68,8 @@ interface SplitsSectionProps {
   settings: AppSettings;
   isSignedIn: boolean;
   currentUserId?: string | null;
+  syncing?: boolean;
+  onRefreshSplits?: () => Promise<void>;
   initialJoinCode?: string | null;
   onClearInitialJoinCode?: () => void;
   onAddGroup: (g: Omit<SplitGroup, 'id' | 'createdAt'>) => Promise<SplitGroup>;
@@ -75,7 +79,8 @@ interface SplitsSectionProps {
   onLookupCode: (code: string) => Promise<LookupGroupPreview>;
   onJoinByCode: (
     code: string,
-    claimMemberId?: string | null
+    claimMemberId?: string | null,
+    displayNameOverride?: string
   ) => Promise<{ ok: boolean; message: string; groupId?: string }>;
   onRemoveMemberAccess: (groupId: string, memberId: string) => Promise<void>;
   onLeaveGroup: (groupId: string) => Promise<void>;
@@ -97,6 +102,8 @@ export function SplitsSection({
   settings,
   isSignedIn,
   currentUserId,
+  syncing = false,
+  onRefreshSplits,
   initialJoinCode,
   onClearInitialJoinCode,
   onAddGroup,
@@ -112,7 +119,8 @@ export function SplitsSection({
   onDeleteSplitExpense,
   uploadReceipt,
 }: SplitsSectionProps) {
-  const [categoryTab, setCategoryTab] = useState<GroupKind>(() => groups[0]?.groupType ?? 'person');
+  const [selectedCategoryTab, setCategoryTab] = useState<GroupKind | null>(null);
+  const categoryTab: GroupKind = selectedCategoryTab ?? groups[0]?.groupType ?? 'person';
   const [activeGroupId, setActiveGroupId] = useState<string>(groups[0]?.id ?? '');
   const [subTab, setSubTab] = useState<SplitSubTab>('ledger');
   const [scopeFilter, setScopeFilter] = useState<SplitScopeFilter>('all');
@@ -121,6 +129,8 @@ export function SplitsSection({
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
+  const [refreshBadge, setRefreshBadge] = useState(false);
 
   // Join by Invite Code Modal (2-step Lookup -> Identity Selection)
   const [joinOpen, setJoinOpen] = useState(false);
@@ -177,6 +187,19 @@ export function SplitsSection({
     () => groups.filter((g) => g.groupType === categoryTab),
     [groups, categoryTab]
   );
+
+  const handleManualRefresh = async () => {
+    if (!onRefreshSplits || manualRefreshing) return;
+    playPopTick(settings.soundEffects);
+    setManualRefreshing(true);
+    try {
+      await onRefreshSplits();
+      setRefreshBadge(true);
+      window.setTimeout(() => setRefreshBadge(false), 1800);
+    } finally {
+      setManualRefreshing(false);
+    }
+  };
 
   // Aggregate Pay / Receive totals across 1-on-1, Trip, and Group workspaces
   const overallPortfolio = useMemo(() => {
@@ -607,7 +630,8 @@ export function SplitsSection({
 
   const handleShareSummary = async () => {
     if (!activeGroup) return;
-    const text = buildWhatsAppSplitSummary(activeGroup, groupExpenses, curSymbol);
+    const resolvedGroup = { ...activeGroup, name: displayWorkspaceTitle(activeGroup) };
+    const text = buildWhatsAppSplitSummary(resolvedGroup, groupExpenses, curSymbol);
     if (navigator.share) {
       try {
         await navigator.share({ text });
@@ -712,13 +736,7 @@ export function SplitsSection({
       claimId
         ? lookupPreview.members.find((m) => m.id === claimId)?.name || settings.displayName
         : customJoinName.trim() || settings.displayName;
-    const res = await onJoinByCode(joinCode.trim(), claimId);
-    if (!res.ok) {
-      setJoinSubmitting(false);
-      setJoinError(res.message);
-      return;
-    }
-    void chosenName;
+    const res = await onJoinByCode(joinCode.trim(), claimId, chosenName);
     setJoinSubmitting(false);
 
     if (!res.ok) {
@@ -755,9 +773,11 @@ export function SplitsSection({
     !g.ownerUserId || !currentUserId || g.ownerUserId === currentUserId;
 
   const displayWorkspaceTitle = (g: SplitGroup) =>
-    g.isDirectPerson && !isGroupCreator(g) ? g.creatorName || g.name : g.name;
+    getDisplayWorkspaceTitle(g, currentUserId);
 
   const activeIsOwner = activeGroup ? isGroupCreator(activeGroup) : false;
+  const activeDisplayTitle = activeGroup ? displayWorkspaceTitle(activeGroup) : '';
+  const activeJoinStats = activeGroup ? getGroupJoinStats(activeGroup) : null;
 
   return (
     <div className="space-y-4">
@@ -773,7 +793,22 @@ export function SplitsSection({
             </h2>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {isSignedIn && onRefreshSplits && (
+              <button
+                type="button"
+                onClick={() => void handleManualRefresh()}
+                disabled={manualRefreshing || syncing}
+                className="py-2 px-3 btn-ghost border border-black/8 dark:border-white/10 text-xs flex items-center gap-1.5 tactile-press disabled:opacity-60"
+                title="Refresh splits & member join status"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 shrink-0 ${manualRefreshing || syncing ? 'animate-spin' : ''}`}
+                  style={{ color: 'var(--accent-primary)' }}
+                />
+                <span>{refreshBadge ? 'Updated' : manualRefreshing || syncing ? 'Syncing' : 'Refresh'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={openJoinModal}
@@ -835,6 +870,7 @@ export function SplitsSection({
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
             {categoryGroups.map((g) => {
               const isActive = activeGroup?.id === g.id;
+              const stats = getGroupJoinStats(g);
               return (
                 <button
                   key={g.id}
@@ -854,6 +890,33 @@ export function SplitsSection({
                 >
                   <span className="text-base shrink-0">{g.avatarEmoji}</span>
                   <span className="truncate">{displayWorkspaceTitle(g)}</span>
+                  {isSignedIn && (
+                    <span
+                      className={`inline-flex items-center gap-1 text-[10px] font-semibold shrink-0 ${
+                        stats.otherJoined
+                          ? 'text-[#2D755C] dark:text-[#84D1B5]'
+                          : 'text-[#A66E12] dark:text-[#F5CC7A]'
+                      }`}
+                      title={
+                        g.isDirectPerson
+                          ? stats.otherJoined
+                            ? 'Both joined'
+                            : 'Waiting for friend to join'
+                          : `${stats.joinedCount} of ${stats.totalMembers} joined`
+                      }
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          stats.otherJoined ? 'bg-[#34A877]' : 'bg-[#E5A93C]'
+                        }`}
+                      />
+                      {!g.isDirectPerson && (
+                        <span>
+                          {stats.joinedCount}/{stats.totalMembers}
+                        </span>
+                      )}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -921,7 +984,7 @@ export function SplitsSection({
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <h2 className="type-hero text-xl sm:text-2xl font-bold text-[#141923] dark:text-white leading-tight">
-                      {displayWorkspaceTitle(activeGroup)}
+                      {activeDisplayTitle}
                     </h2>
                     <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-white/85 dark:bg-[#1F2636] text-[#647084] capitalize shrink-0">
                       {activeGroup.groupType === 'person'
@@ -932,7 +995,29 @@ export function SplitsSection({
                     </span>
                     {!activeIsOwner && activeGroup.creatorName && (
                       <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-[#EFEAFF] dark:bg-[#2B2542] text-[#6248B5] dark:text-[#C5B6FF] shrink-0">
-                        By {activeGroup.creatorName}
+                        Invited by {activeGroup.creatorName}
+                      </span>
+                    )}
+                    {isSignedIn && activeJoinStats && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 shrink-0 ${
+                          activeJoinStats.allJoined || activeJoinStats.otherJoined
+                            ? 'bg-[#E6F4EE] text-[#2D755C] dark:bg-[#1E332B] dark:text-[#84D1B5]'
+                            : 'bg-[#FFF5DF] text-[#A66E12] dark:bg-[#382F1B] dark:text-[#F5CC7A]'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            activeJoinStats.allJoined || activeJoinStats.otherJoined
+                              ? 'bg-[#34A877]'
+                              : 'bg-[#E5A93C]'
+                          }`}
+                        />
+                        {activeGroup.groupType === 'person'
+                          ? activeJoinStats.otherJoined
+                            ? 'Joined'
+                            : 'Pending Join'
+                          : `${activeJoinStats.joinedCount}/${activeJoinStats.totalMembers} Joined`}
                       </span>
                     )}
                     {activeGroup.shareCode && (
@@ -1009,6 +1094,46 @@ export function SplitsSection({
                   </button>
                 )}
               </div>
+            </div>
+
+            {/* Member Join Status Strip */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {activeGroup.members.map((m) => {
+                const isJoined = Boolean(m.joined || m.isSelf || m.isHost);
+                const label = m.isSelf
+                  ? m.originalName && m.originalName.toLowerCase() !== 'you'
+                    ? `You (${m.originalName})`
+                    : 'You'
+                  : m.name;
+                return (
+                  <span
+                    key={m.id}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                      isJoined
+                        ? 'bg-white/90 dark:bg-[#1F2636] text-[#141923] dark:text-white'
+                        : 'bg-white/55 dark:bg-[#1F2636]/55 text-[#647084] dark:text-[#9AA5B8]'
+                    }`}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isJoined ? 'bg-[#34A877]' : 'bg-[#E5A93C]'
+                      }`}
+                    />
+                    <span>{m.emoji ?? '🧑'}</span>
+                    <span>{label}</span>
+                    {m.isHost && <span className="text-[10px] opacity-75">· Host</span>}
+                    <span
+                      className={`text-[10px] ${
+                        isJoined
+                          ? 'text-[#2D755C] dark:text-[#84D1B5]'
+                          : 'text-[#A66E12] dark:text-[#F5CC7A]'
+                      }`}
+                    >
+                      {isJoined ? 'Joined' : 'Invited'}
+                    </span>
+                  </span>
+                );
+              })}
             </div>
 
             {/* Net Position & Actions */}
@@ -1127,7 +1252,7 @@ export function SplitsSection({
               <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 sm:p-5 shadow-xs border border-black/5 dark:border-white/5">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h3 className="text-xs font-semibold text-[#586377] dark:text-[#A6B1C4]">
-                    {activeGroup.name} Bills ({filteredExpenses.length})
+                    {activeDisplayTitle} Bills ({filteredExpenses.length})
                   </h3>
                   <div className="flex gap-1.5">
                     <select
@@ -1149,7 +1274,7 @@ export function SplitsSection({
                   <div className="py-8 text-center">
                     <Users className="w-8 h-8 text-[#9B89D9] mx-auto mb-2" />
                     <p className="font-display text-sm font-bold text-[#171C26] dark:text-white">
-                      No bills in {activeGroup.name} yet
+                      No bills in {activeDisplayTitle} yet
                     </p>
                     <p className="text-xs text-[#647084] dark:text-[#9AA5B8] mt-1">
                       Tap “Add Bill” to start logging shared expenses.
@@ -1277,7 +1402,7 @@ export function SplitsSection({
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
                   <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white mb-3">
-                    {activeGroup.name} Categories
+                    {activeDisplayTitle} Categories
                   </h3>
                   {splitAnalytics.catPie.length === 0 ? (
                     <p className="text-xs text-[#647084] py-10 text-center">No categorised bills yet.</p>
@@ -1354,7 +1479,7 @@ export function SplitsSection({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="font-display text-sm font-bold text-[#171C26] dark:text-white">
-                    {activeGroup.name} — Expenses Overview
+                    {activeDisplayTitle} — Expenses Overview
                   </h3>
                   <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
                     Complete breakdown per member & exportable statement
@@ -1364,7 +1489,13 @@ export function SplitsSection({
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => exportSplitReportPdf(activeGroup, groupExpenses, curSymbol)}
+                    onClick={() =>
+                      exportSplitReportPdf(
+                        { ...activeGroup, name: activeDisplayTitle },
+                        groupExpenses,
+                        curSymbol
+                      )
+                    }
                     className="px-3 py-1.5 rounded-xl bg-[#FFEAF1] dark:bg-[#3B222C] text-[#B5436B] dark:text-[#FF9EBF] text-xs font-semibold flex items-center gap-1"
                   >
                     <FileText className="w-3.5 h-3.5" /> PDF Report
@@ -1372,7 +1503,7 @@ export function SplitsSection({
                   <button
                     type="button"
                     onClick={() =>
-                      exportSplitGroupToExcel(activeGroup.name, activeGroup.members, groupExpenses)
+                      exportSplitGroupToExcel(activeDisplayTitle, activeGroup.members, groupExpenses)
                     }
                     className="px-3 py-1.5 rounded-xl bg-[#E6F4EE] dark:bg-[#1E332B] text-[#2D755C] dark:text-[#84D1B5] text-xs font-semibold flex items-center gap-1"
                   >
@@ -1527,7 +1658,9 @@ export function SplitsSection({
             </p>
           ) : (
             <div className="space-y-2 pt-0.5">
-              {overallPortfolio.scoped.map(({ group: g, selfNet }) => (
+              {overallPortfolio.scoped.map(({ group: g, selfNet }) => {
+                const stats = getGroupJoinStats(g);
+                return (
                 <button
                   key={g.id}
                   type="button"
@@ -1550,6 +1683,8 @@ export function SplitsSection({
                       <span className="font-semibold block truncate">{displayWorkspaceTitle(g)}</span>
                       <span className="text-xs opacity-70 capitalize">
                         {g.groupType === 'person' ? '1-on-1' : g.groupType}
+                        {!isGroupCreator(g) && g.creatorName ? ` • by ${g.creatorName}` : ''}
+                        {isSignedIn ? ` • ${stats.joinedCount}/${stats.totalMembers} joined` : ''}
                       </span>
                     </div>
                   </div>
@@ -1569,7 +1704,8 @@ export function SplitsSection({
                       : 'Settled'}
                   </span>
                 </button>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -1638,10 +1774,12 @@ export function SplitsSection({
                   <span className="text-2xl">{lookupPreview.avatar_emoji}</span>
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-[#141923] dark:text-white truncate">
-                      {lookupPreview.name}
+                      {lookupPreview.is_direct_person && !lookupPreview.is_owner
+                        ? `${lookupPreview.creator_name} (1-on-1)`
+                        : lookupPreview.name}
                     </p>
                     <p className="text-xs text-[#586377] dark:text-[#A6B1C4]">
-                      Created by <strong>{lookupPreview.creator_name}</strong> •{' '}
+                      Invited by <strong>{lookupPreview.creator_name}</strong> •{' '}
                       {lookupPreview.is_direct_person
                         ? '1-on-1 Split'
                         : lookupPreview.group_type === 'trip'

@@ -272,6 +272,9 @@ export function App() {
     playPopTick(store.settings.soundEffects);
     setWidgetMode(false);
     setActiveTab(tab);
+    if (tab === 'splits') {
+      void store.refreshSplits();
+    }
   };
 
   const navItems: { id: SectionTab; label: string; icon: typeof Wallet }[] = [
@@ -603,6 +606,8 @@ export function App() {
               settings={store.settings}
               isSignedIn={Boolean(store.user)}
               currentUserId={store.user?.id ?? null}
+              syncing={store.syncing}
+              onRefreshSplits={store.refreshSplits}
               initialJoinCode={store.user ? pendingJoinCode : null}
               onClearInitialJoinCode={() => setPendingJoinCode(null)}
               onAddGroup={store.addGroup}
@@ -610,8 +615,12 @@ export function App() {
               onDeleteGroup={store.deleteGroup}
               onEnsureShareCode={store.ensureGroupShareCode}
               onLookupCode={store.lookupSharedGroupByCode}
-              onJoinByCode={(code, claimMemberId) =>
-                store.joinSharedGroupByCode(code, store.settings.displayName, claimMemberId)
+              onJoinByCode={(code, claimMemberId, displayNameOverride) =>
+                store.joinSharedGroupByCode(
+                  code,
+                  displayNameOverride || store.settings.displayName,
+                  claimMemberId
+                )
               }
               onRemoveMemberAccess={store.removeMemberAccess}
               onLeaveGroup={store.leaveSharedGroup}

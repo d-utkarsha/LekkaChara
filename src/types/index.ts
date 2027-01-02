@@ -65,6 +65,9 @@ export interface SplitMember {
   name: string;
   isSelf: boolean;
   emoji?: string;
+  joined?: boolean;
+  isHost?: boolean;
+  originalName?: string;
 }
 
 export type SplitType = 'equal' | 'exact' | 'percent' | 'full_other';

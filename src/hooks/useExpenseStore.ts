@@ -17,6 +17,13 @@ import {
   playSettleFanfare,
   playUndoTone,
 } from '../lib/sound';
+import {
+  normalizeSplitExpenses,
+  normalizeSplitGroups,
+  type RawSplitAccessRow,
+  type RawSplitExpenseRow,
+  type RawSplitGroupRow,
+} from '../lib/splitNormalize';
 import { supabase } from '../lib/supabase';
 import type {
   AppSettings,
@@ -209,6 +216,7 @@ export function useExpenseStore() {
   const [syncing, setSyncing] = useState(false);
   const syncInFlightRef = useRef<Promise<void> | null>(null);
   const realtimeTimerRef = useRef<number | null>(null);
+  const splitRealtimeTimerRef = useRef<number | null>(null);
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -383,7 +391,7 @@ export function useExpenseStore() {
             supabase.from('recurring_expenses').select('*').order('day_of_month', { ascending: true }),
             supabase.from('split_groups').select('*').order('created_at', { ascending: true }),
             supabase.from('split_expenses').select('*').order('expense_date', { ascending: false }),
-            supabase.from('split_group_access').select('group_id, member_id, user_id').eq('user_id', activeUser.id),
+            supabase.from('split_group_access').select('group_id, member_id, user_id, display_name'),
           ]);
 
           const profileData = profileRes.error ? null : profileRes.data;
@@ -571,12 +579,6 @@ export function useExpenseStore() {
           };
         }
 
-        const myAccessId = `u_${activeUser.id.slice(0, 8)}`;
-        const accessMemberMap = new Map<string, string>();
-        for (const a of accessData) {
-          accessMemberMap.set(a.group_id, a.member_id);
-        }
-
         setSnapshot((prev) => ({
           categories:
             catData && catData.length > 0
@@ -623,66 +625,15 @@ export function useExpenseStore() {
               : prev.recurring,
           groups:
             grpData !== null
-              ? grpData.map((g) => {
-                  const isOwner = g.user_id === activeUser.id;
-                  const claimedId = accessMemberMap.get(g.id) ?? myAccessId;
-                  const rawMembers = (g.members ?? []) as {
-                    id: string;
-                    name: string;
-                    isSelf: boolean;
-                    emoji?: string;
-                  }[];
-                  const normalizedMembers = isOwner
-                    ? rawMembers
-                    : rawMembers.map((m) => {
-                        if (m.id === claimedId) {
-                          return { ...m, isSelf: true };
-                        }
-                        if (m.id === 'me' || m.isSelf) {
-                          return {
-                            ...m,
-                            name: g.creator_name || 'Creator',
-                            isSelf: false,
-                          };
-                        }
-                        return { ...m, isSelf: false };
-                      });
-                  return {
-                    id: g.id,
-                    name: g.name,
-                    isDirectPerson: Boolean(g.is_direct_person),
-                    groupType: g.group_type ?? (g.is_direct_person ? 'person' : 'trip'),
-                    avatarEmoji: g.avatar_emoji,
-                    color: g.color,
-                    members: normalizedMembers,
-                    tagline: g.tagline ?? null,
-                    shareCode: g.share_code ?? null,
-                    budgetLimit: g.budget_limit ? Number(g.budget_limit) : null,
-                    tripStartDate: g.trip_start_date ?? null,
-                    tripEndDate: g.trip_end_date ?? null,
-                    ownerUserId: g.user_id,
-                    creatorName: g.creator_name ?? null,
-                    createdAt: g.created_at,
-                  };
-                })
+              ? normalizeSplitGroups(
+                  grpData as RawSplitGroupRow[],
+                  accessData as RawSplitAccessRow[],
+                  activeUser.id
+                )
               : prev.groups,
           splitExpenses:
             splitData !== null
-              ? splitData.map((se) => ({
-                  id: se.id,
-                  groupId: se.group_id,
-                  title: se.title,
-                  amount: Number(se.amount),
-                  expenseDate: se.expense_date,
-                  categoryName: se.category_name,
-                  paidByMemberId: se.paid_by_member_id,
-                  splitType: se.split_type,
-                  splits: se.splits ?? {},
-                  isSettlement: Boolean(se.is_settlement),
-                  receiptPath: se.receipt_path,
-                  note: se.note ?? '',
-                  createdAt: se.created_at,
-                }))
+              ? normalizeSplitExpenses(splitData as RawSplitExpenseRow[])
               : prev.splitExpenses,
           settings: profileData
             ? {
@@ -720,39 +671,102 @@ export function useExpenseStore() {
     [flushPendingQueue]
   );
 
-  // Debounced Realtime listener for all cloud tables + foreground sync
+  // Fast targeted refresh for shared splits (skips personal tables for snappy mobile updates)
+  const refreshSplitsOnly = useCallback(
+    async (activeUser: User) => {
+      if (!supabase) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setSyncMessage('Offline mode (cached)');
+        return;
+      }
+      setSyncing(true);
+      try {
+        if (loadQueue().length > 0) {
+          await flushPendingQueue(activeUser);
+        }
+        const [grpRes, splitRes, accessRes] = await Promise.all([
+          supabase.from('split_groups').select('*').order('created_at', { ascending: true }),
+          supabase.from('split_expenses').select('*').order('expense_date', { ascending: false }),
+          supabase.from('split_group_access').select('group_id, member_id, user_id, display_name'),
+        ]);
+        const grpData = grpRes.error ? null : grpRes.data;
+        const splitData = splitRes.error ? null : splitRes.data;
+        const accessData = accessRes.error ? [] : accessRes.data ?? [];
+
+        setSnapshot((prev) => ({
+          ...prev,
+          groups:
+            grpData !== null
+              ? normalizeSplitGroups(
+                  grpData as RawSplitGroupRow[],
+                  accessData as RawSplitAccessRow[],
+                  activeUser.id
+                )
+              : prev.groups,
+          splitExpenses:
+            splitData !== null
+              ? normalizeSplitExpenses(splitData as RawSplitExpenseRow[])
+              : prev.splitExpenses,
+        }));
+        const anyErr = [grpRes.error, splitRes.error].find(Boolean);
+        setSyncMessage(anyErr ? 'Partial sync (local preserved)' : 'Cloud synced');
+      } catch (err) {
+        console.warn('Fast split refresh deferred:', err);
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [flushPendingQueue]
+  );
+
+  // Debounced Realtime listener for all cloud tables + fast foreground sync
   useEffect(() => {
     if (!supabase || !user) return;
-    const scheduleRefresh = () => {
+    const scheduleFullRefresh = () => {
       if (realtimeTimerRef.current) window.clearTimeout(realtimeTimerRef.current);
       realtimeTimerRef.current = window.setTimeout(() => {
         void fetchCloudData(user);
-      }, 500);
+      }, 350);
+    };
+    const scheduleSplitRefresh = () => {
+      if (splitRealtimeTimerRef.current) window.clearTimeout(splitRealtimeTimerRef.current);
+      splitRealtimeTimerRef.current = window.setTimeout(() => {
+        void refreshSplitsOnly(user);
+      }, 120);
     };
     const channel = supabase
       .channel('lekkachara_full_sync')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'split_expenses' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'split_groups' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'monthly_budgets' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'recurring_expenses' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'split_expenses' }, scheduleSplitRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'split_groups' }, scheduleSplitRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'split_group_access' }, scheduleSplitRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, scheduleFullRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'monthly_budgets' }, scheduleFullRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, scheduleFullRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'recurring_expenses' }, scheduleFullRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleFullRefresh)
       .subscribe();
 
     const onVisible = () => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
-        scheduleRefresh();
+        void refreshSplitsOnly(user);
+      }
+    };
+    const onFocus = () => {
+      if (navigator.onLine) {
+        void refreshSplitsOnly(user);
       }
     };
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
 
     return () => {
       if (realtimeTimerRef.current) window.clearTimeout(realtimeTimerRef.current);
+      if (splitRealtimeTimerRef.current) window.clearTimeout(splitRealtimeTimerRef.current);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
       void supabase?.removeChannel(channel);
     };
-  }, [user, fetchCloudData]);
+  }, [user, fetchCloudData, refreshSplitsOnly]);
 
   useEffect(() => {
     const onOnline = () => {
@@ -1473,8 +1487,14 @@ export function useExpenseStore() {
     async (group: Omit<SplitGroup, 'id' | 'createdAt'>) => {
       const shareCode = group.shareCode ?? makeShareCode();
       const creatorName = snapshotRef.current.settings.displayName?.trim() || 'Creator';
+      const normalizedInitMembers = group.members.map((m) =>
+        m.isSelf || m.id === 'me'
+          ? { ...m, joined: true, isHost: true }
+          : { ...m, joined: false }
+      );
       const created: SplitGroup = {
         ...group,
+        members: normalizedInitMembers,
         shareCode,
         ownerUserId: user?.id ?? null,
         creatorName,
@@ -1614,10 +1634,10 @@ export function useExpenseStore() {
         return { ok: false, message: error.message };
       }
       playSettleFanfare(snapshotRef.current.settings.soundEffects);
-      await fetchCloudData(user);
+      await refreshSplitsOnly(user);
       return { ok: true, message: 'Joined live shared split!', groupId: String(data) };
     },
-    [user, fetchCloudData]
+    [user, refreshSplitsOnly]
   );
 
   const removeMemberAccess = useCallback(
@@ -1681,8 +1701,10 @@ export function useExpenseStore() {
                 avatar_emoji: deletedGroup.avatarEmoji,
                 color: deletedGroup.color,
                 members: deletedGroup.members,
+                tagline: deletedGroup.tagline ?? null,
                 share_code: deletedGroup.shareCode ?? makeShareCode(),
                 budget_limit: deletedGroup.budgetLimit ?? null,
+                creator_name: deletedGroup.creatorName ?? snapshotRef.current.settings.displayName ?? 'Creator',
               },
             },
             user
@@ -2009,6 +2031,7 @@ export function useExpenseStore() {
     triggerUndo,
     dismissUndoToast,
     refreshCloud: () => (user ? fetchCloudData(user) : Promise.resolve()),
+    refreshSplits: () => (user ? refreshSplitsOnly(user) : Promise.resolve()),
     regenerateWidgetToken,
     signOut,
     uploadReceipt,
