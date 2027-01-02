@@ -88,6 +88,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   hideAmounts: false,
   autoHideOnLaunch: false,
   pinHash: null,
+  pinLength: 4,
+  autoLockMinutes: 0,
+  biometricCredentialId: null,
   reminderEnabled: false,
   reminderTime: '22:00',
   reminderOnlyIfNoExpenseToday: true,
@@ -227,8 +230,19 @@ export function useExpenseStore() {
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [syncMessage, setSyncMessage] = useState<string>('Local mode');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [pendingQueueCount, setPendingQueueCount] = useState<number>(() => loadQueue().length);
   const [undoToast, setUndoToast] = useState<UndoEntry | null>(null);
   const [undoHistory, setUndoHistory] = useState<UndoEntry[]>([]);
+  const syncBusRef = useRef<BroadcastChannel | null>(null);
+
+  const notifyOtherTabs = useCallback((kind: 'DATA' | 'AUTH' = 'DATA') => {
+    try {
+      syncBusRef.current?.postMessage({ kind, ts: Date.now() });
+    } catch {
+      // Ignore BroadcastChannel errors
+    }
+  }, []);
 
   const pushUndo = useCallback(
     (
@@ -270,15 +284,19 @@ export function useExpenseStore() {
           const q = loadQueue();
           q.push({ ...op, id: crypto.randomUUID() });
           saveQueue(q);
+          setPendingQueueCount(q.length);
           setSyncMessage('Saved locally — sign in to sync');
         }
+        notifyOtherTabs('DATA');
         return;
       }
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         const q = loadQueue();
         q.push({ ...op, id: crypto.randomUUID() });
         saveQueue(q);
+        setPendingQueueCount(q.length);
         setSyncMessage('Offline — queued for sync');
+        notifyOtherTabs('DATA');
         return;
       }
 
@@ -297,15 +315,19 @@ export function useExpenseStore() {
           if (error) throw error;
         }
         setSyncMessage('Cloud synced');
+        setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        notifyOtherTabs('DATA');
       } catch (err) {
         console.warn('Cloud sync deferred to retry queue:', op.table, op.action, err);
         const q = loadQueue();
         q.push({ ...op, id: crypto.randomUUID() });
         saveQueue(q);
+        setPendingQueueCount(q.length);
         setSyncMessage('Saved locally — will retry sync');
+        notifyOtherTabs('DATA');
       }
     },
-    []
+    [notifyOtherTabs]
   );
 
   const flushPendingQueue = useCallback(async (activeUser: User | null) => {
@@ -343,7 +365,11 @@ export function useExpenseStore() {
       }
     }
     saveQueue(remaining);
-    if (remaining.length === 0) setSyncMessage('Cloud synced');
+    setPendingQueueCount(remaining.length);
+    if (remaining.length === 0) {
+      setSyncMessage('Cloud synced');
+      setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    }
   }, []);
 
   const fetchCloudData = useCallback(
@@ -663,6 +689,9 @@ export function useExpenseStore() {
           setWidgetToken(profileData.widget_token);
         }
         setSyncMessage(anyErr ? 'Partial sync (local preserved)' : 'Cloud synced');
+        if (!anyErr) {
+          setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        }
       } catch (err) {
         console.error(err);
         setSyncMessage('Saved locally (sync pending)');
@@ -716,6 +745,9 @@ export function useExpenseStore() {
         }));
         const anyErr = [grpRes.error, splitRes.error].find(Boolean);
         setSyncMessage(anyErr ? 'Partial sync (local preserved)' : 'Cloud synced');
+        if (!anyErr) {
+          setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        }
       } catch (err) {
         console.warn('Fast split refresh deferred:', err);
       } finally {
@@ -804,9 +836,54 @@ export function useExpenseStore() {
   }, [user, fetchCloudData, refreshSplitsOnly]);
 
   useEffect(() => {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const bc = new BroadcastChannel('lekkachara_sync_bus');
+      syncBusRef.current = bc;
+      bc.onmessage = (ev) => {
+        const msg = ev.data as { kind?: 'DATA' | 'AUTH' } | undefined;
+        setPendingQueueCount(loadQueue().length);
+        if (msg?.kind === 'AUTH' && supabase) {
+          void supabase.auth.getSession().then(({ data }) => {
+            const u = data.session?.user ?? null;
+            setUser(u);
+            if (u) void fetchCloudData(u);
+            else setSnapshot(loadLocalSnapshot());
+          });
+          return;
+        }
+        setSnapshot(loadLocalSnapshot());
+        if (user && navigator.onLine) {
+          void fetchCloudData(user);
+        }
+      };
+    }
+
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === STORAGE_KEY) {
+        setSnapshot(loadLocalSnapshot());
+      } else if (ev.key === QUEUE_KEY) {
+        setPendingQueueCount(loadQueue().length);
+      } else if (ev.key === 'lekkachara_auth_token' && supabase) {
+        void supabase.auth.getSession().then(({ data }) => {
+          const u = data.session?.user ?? null;
+          setUser(u);
+          if (u) void fetchCloudData(u);
+        });
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
     const onOnline = () => {
       setIsOnline(true);
-      if (user) void fetchCloudData(user);
+      if (supabase) {
+        void supabase.auth.getSession().then(({ data }) => {
+          const u = data.session?.user ?? user;
+          if (u) {
+            setUser(u);
+            void fetchCloudData(u);
+          }
+        });
+      }
     };
     const onOffline = () => {
       setIsOnline(false);
@@ -815,6 +892,9 @@ export function useExpenseStore() {
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
+      syncBusRef.current?.close();
+      syncBusRef.current = null;
+      window.removeEventListener('storage', onStorage);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
@@ -2030,16 +2110,130 @@ export function useExpenseStore() {
   const restoreFullBackupJson = useCallback(async (file: File) => {
     const text = await file.text();
     const parsed = JSON.parse(text) as Partial<LocalSnapshot>;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      (!Array.isArray(parsed.expenses) &&
+        !Array.isArray(parsed.categories) &&
+        !Array.isArray(parsed.groups))
+    ) {
+      throw new Error('Invalid LekkaChara backup file.');
+    }
+    const cleanExpenses = Array.isArray(parsed.expenses)
+      ? parsed.expenses.filter(
+          (e) =>
+            e &&
+            typeof e.id === 'string' &&
+            typeof e.amount === 'number' &&
+            Number.isFinite(e.amount) &&
+            typeof e.expenseDate === 'string'
+        )
+      : undefined;
     setSnapshot((prev) => ({
       categories: parsed.categories?.length ? parsed.categories : prev.categories,
-      expenses: parsed.expenses ?? prev.expenses,
-      budgets: parsed.budgets ?? prev.budgets,
-      recurring: parsed.recurring ?? prev.recurring,
-      groups: parsed.groups ?? prev.groups,
-      splitExpenses: parsed.splitExpenses ?? prev.splitExpenses,
+      expenses: cleanExpenses ?? prev.expenses,
+      budgets: parsed.budgets && typeof parsed.budgets === 'object' ? parsed.budgets : prev.budgets,
+      recurring: Array.isArray(parsed.recurring) ? parsed.recurring : prev.recurring,
+      groups: Array.isArray(parsed.groups) ? parsed.groups : prev.groups,
+      splitExpenses: Array.isArray(parsed.splitExpenses) ? parsed.splitExpenses : prev.splitExpenses,
       settings: { ...prev.settings, ...(parsed.settings ?? {}) },
     }));
-  }, []);
+    notifyOtherTabs('DATA');
+  }, [notifyOtherTabs]);
+
+  const loadSampleData = useCallback(() => {
+    const today = new Date();
+    const ym = toYearMonth(today);
+    const day = (offset: number) => {
+      const d = new Date(today);
+      d.setDate(Math.max(1, today.getDate() - offset));
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const samples: Expense[] = [
+      {
+        id: crypto.randomUUID(),
+        amount: 65,
+        expenseDate: day(0),
+        categoryName: 'Food',
+        isExtra: false,
+        paymentMethod: 'BHIM UPI',
+        note: 'Filter coffee & breakfast',
+        tags: ['chai', 'morning'],
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: crypto.randomUUID(),
+        amount: 120,
+        expenseDate: day(0),
+        categoryName: 'Travel',
+        isExtra: false,
+        paymentMethod: 'BHIM UPI',
+        note: 'Metro & auto commute',
+        tags: ['commute'],
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: crypto.randomUUID(),
+        amount: 210,
+        expenseDate: day(1),
+        categoryName: 'Groceries',
+        isExtra: false,
+        paymentMethod: 'UPI',
+        note: 'Fruits, milk & staples',
+        tags: ['home'],
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: crypto.randomUUID(),
+        amount: 145,
+        expenseDate: day(2),
+        categoryName: 'Food',
+        isExtra: false,
+        paymentMethod: 'Cash',
+        note: 'Lunch thali',
+        tags: ['lunch'],
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: crypto.randomUUID(),
+        amount: 499,
+        expenseDate: day(2),
+        categoryName: 'Shopping',
+        isExtra: true,
+        paymentMethod: 'Card',
+        note: 'Desk lamp cable',
+        tags: ['setup'],
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    setSnapshot((prev) => ({
+      ...prev,
+      expenses: [...samples, ...prev.expenses],
+      budgets: prev.budgets[ym]
+        ? prev.budgets
+        : {
+            ...prev.budgets,
+            [ym]: {
+              yearMonth: ym,
+              budgetAmount: prev.settings.defaultMonthlyBudget,
+              targetDaily: prev.settings.defaultDailyTarget,
+              includeExtra: prev.settings.includeExtraInBudget,
+            },
+          },
+    }));
+    playSaveChime(snapshotRef.current.settings.soundEffects);
+    pushUndo(
+      'Loaded 5 sample expenses',
+      async () => {
+        const ids = new Set(samples.map((s) => s.id));
+        setSnapshot((prev) => ({
+          ...prev,
+          expenses: prev.expenses.filter((e) => !ids.has(e.id)),
+        }));
+      },
+      { detail: `${ym} starter dataset added`, tone: 'success' }
+    );
+  }, [pushUndo]);
 
   const resetLocalData = useCallback(() => {
     setSnapshot({
@@ -2051,7 +2245,8 @@ export function useExpenseStore() {
       splitExpenses: [],
       settings: DEFAULT_SETTINGS,
     });
-  }, []);
+    notifyOtherTabs('DATA');
+  }, [notifyOtherTabs]);
 
   const signOut = useCallback(async () => {
     if (!supabase) return;
@@ -2060,6 +2255,8 @@ export function useExpenseStore() {
     localStorage.removeItem(QUEUE_KEY);
     localStorage.removeItem(LAST_USER_KEY);
     localStorage.removeItem(PENDING_NAME_KEY);
+    setPendingQueueCount(0);
+    setLastSyncedAt(null);
     setSnapshot({
       categories: DEFAULT_CATEGORIES,
       expenses: [],
@@ -2072,7 +2269,8 @@ export function useExpenseStore() {
     setUser(null);
     setWidgetToken(null);
     setSyncMessage('Local mode');
-  }, []);
+    notifyOtherTabs('AUTH');
+  }, [notifyOtherTabs]);
 
   const regenerateWidgetToken = useCallback(async (): Promise<string | null> => {
     if (!supabase || !user) return null;
@@ -2093,6 +2291,8 @@ export function useExpenseStore() {
     syncing,
     isOnline,
     syncMessage,
+    lastSyncedAt,
+    pendingQueueCount,
     undoToast,
     undoHistory,
     triggerUndo,
@@ -2101,6 +2301,7 @@ export function useExpenseStore() {
     refreshSplits: () => (user ? refreshSplitsOnly(user) : Promise.resolve()),
     regenerateWidgetToken,
     signOut,
+    loadSampleData,
     uploadReceipt,
     getReceiptSignedUrl,
     addExpense,

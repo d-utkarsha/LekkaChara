@@ -152,6 +152,9 @@ export interface AppSettings {
   hideAmounts: boolean;
   autoHideOnLaunch: boolean;
   pinHash: string | null;
+  pinLength?: 4 | 6;
+  autoLockMinutes?: 0 | 1 | 5 | 15;
+  biometricCredentialId?: string | null;
   reminderEnabled: boolean;
   reminderTime: string; // HH:MM (24h), default "22:00"
   reminderOnlyIfNoExpenseToday: boolean;

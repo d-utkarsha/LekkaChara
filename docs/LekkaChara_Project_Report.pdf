@@ -1,0 +1,917 @@
+%PDF-1.3
+%ºß¬à
+3 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 595.2799999999999727 841.8899999999999864]
+/Contents 4 0 R
+>>
+endobj
+4 0 obj
+<<
+/Length 11653
+>>
+stream
+0.200025 w
+0 G
+0.08 0.1 0.14 rg
+54. 805.8899999999999864 m
+541.2799999999999727 805.8899999999999864 l
+546.8028474983078695 805.8899999999999864 551.2799999999999727 801.4128474983078831 551.2799999999999727 795.8899999999999864 c
+551.2799999999999727 719.8899999999999864 l
+551.2799999999999727 714.3671525016920896 545.7571525016920759 709.8899999999999864 541.2799999999999727 709.8899999999999864 c
+54. 709.8899999999999864 l
+48.4771525016920677 709.8899999999999864 44. 715.4128474983078831 44. 719.8899999999999864 c
+44. 795.8899999999999864 l
+44. 801.4128474983078831 49.5228474983079323 805.8899999999999864 54. 805.8899999999999864 c
+h
+f
+BT
+/F2 22 Tf
+25.2999999999999972 TL
+1. g
+62. 771.8899999999999864 Td
+(LekkaChara — Complete System Report) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.706 0.894 0.824 rg
+62. 751.8899999999999864 Td
+(What, Why, When, Where & How — Architecture, Security, Sync & User Guide) Tj
+ET
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.784 0.824 0.882 rg
+62. 731.8899999999999864 Td
+(Live URL: https://lekka-chara.vercel.app/   |   Repo: github.com/d-utkarsha/LekkaChara   |   By D Utkarsha) Tj
+ET
+0.9 0.96 0.93 rg
+49. 693.8899999999999864 m
+546.2799999999999727 693.8899999999999864 l
+549.041423749153978 693.8899999999999864 551.2799999999999727 691.6514237491539916 551.2799999999999727 688.8899999999999864 c
+551.2799999999999727 674.8899999999999864 l
+551.2799999999999727 672.1285762508459811 548.5185762508459675 669.8899999999999864 546.2799999999999727 669.8899999999999864 c
+49. 669.8899999999999864 l
+46.2385762508460303 669.8899999999999864 44. 672.6514237491539916 44. 674.8899999999999864 c
+44. 688.8899999999999864 l
+44. 691.6514237491539916 46.7614237491539697 693.8899999999999864 49. 693.8899999999999864 c
+h
+f
+BT
+/F2 12 Tf
+13.7999999999999989 TL
+0.176 0.459 0.361 rg
+54. 677.8899999999999864 Td
+(1. WHAT is LekkaChara?) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+44. 657.8899999999999864 Td
+(LekkaChara \("Your daily lekkha, made effortless"\) is a zero-cost, cross-platform Personal Expense Tracker, Mutual) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+44. 644.8899999999999864 Td
+(Budget Engine, Visual Analytics Dashboard, Shared Group/Trip Splitter, and Android/Windows PWA. Designed around) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+44. 631.8899999999999864 Td
+(Indian everyday workflows \(BHIM UPI SMS pasting, INR formatting, DD/MM/YYYY dates, and friendly split balances\), it) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+44. 618.8899999999999864 Td
+(turns complex spreadsheet formulas into a 2-second daily tap workflow.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 601.8899999999999864 Td
+(• Expenses \(Section 1\): Daily Ledger displaying Today’s Spend, Max Allowed, Daily Avg, collapsible Calendar) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 588.8899999999999864 Td
+(Heatmap, receipt photos, BHIM SMS Quick Fill, and category/payment-mode filters.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 575.8899999999999864 Td
+(• Budget \(Section 2\): Unified Monthly Spend \(Daily, Extra, Total\) + Today’s Spend card above Max Allowed / Day, Actual) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 562.8899999999999864 Td
+(Daily Average, two-way synced Daily <-> Monthly budget editor, and recurring bills.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 549.8899999999999864 Td
+(• Analytics \(Section 3\): Year Archive \(2026+\), Prev-Month comparison delta pill, Daily Trend, Monthly Comparison,) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 536.8899999999999864 Td
+(click-to-filter Category Breakdown, plus Monthly/Yearly PDF, Excel \(.xlsx\) & CSV exports.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 523.8899999999999864 Td
+(• Splits \(Section 4\): Isolated 1-on-1, Trips & Groups ledgers with Pay & Receive overview, 3-state invite badges) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 510.8899999999999864 Td
+(\(Grey/Yellow/Green\), WhatsApp summary, Pay UPI deep-link, and partial/full settlements.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 497.8899999999999864 Td
+(• Widget & KWGT: Dedicated 2x2 and 2x4 Home Widget views with instant Refresh, Today’s Spend, Max Allowed,) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 484.8899999999999864 Td
+(round Splits\(1-1\) & Add Expense buttons, plus JSON feed endpoints.) Tj
+ET
+0.9 0.96 0.93 rg
+49. 473.8899999999999864 m
+546.2799999999999727 473.8899999999999864 l
+549.041423749153978 473.8899999999999864 551.2799999999999727 471.6514237491539348 551.2799999999999727 468.8899999999999864 c
+551.2799999999999727 454.8899999999999864 l
+551.2799999999999727 452.128576250846038 548.5185762508459675 449.8899999999999864 546.2799999999999727 449.8899999999999864 c
+49. 449.8899999999999864 l
+46.2385762508460303 449.8899999999999864 44. 452.6514237491539348 44. 454.8899999999999864 c
+44. 468.8899999999999864 l
+44. 471.6514237491539348 46.7614237491539697 473.8899999999999864 49. 473.8899999999999864 c
+h
+f
+BT
+/F2 12 Tf
+13.7999999999999989 TL
+0.176 0.459 0.361 rg
+54. 457.8899999999999864 Td
+(2. WHY was LekkaChara Built This Way?) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 437.8899999999999864 Td
+(• 100% Free Forever: Built strictly on free-tier infrastructure \(React + Vite static frontend on Vercel, Supabase) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 424.8899999999999864 Td
+(Auth/Postgres/Storage/Edge Functions, Gmail SMTP app passwords, and native Web Push\) with zero subscription) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 411.8899999999999864 Td
+(cost.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 398.8899999999999864 Td
+(• Replace Manual Spreadsheets Safely: Eliminates manual Excel formula editing while keeping full compatibility to) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 385.8899999999999864 Td
+(import 2026 Expense_Tracker workbooks and export clean PDFs/Excel anytime.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 372.8899999999999864 Td
+(• Privacy-First Offline Resilience: Works without internet using local snapshot storage + queued sync mutations;) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 359.8899999999999864 Td
+(isolates every user in Postgres via strict Row-Level Security \(RLS\) with zero third-party ads or analytics SDKs.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 346.8899999999999864 Td
+(• Battery & Mobile Speed: Avoids heavy polling intervals by combining visibility-aware Supabase Realtime listeners,) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 333.8899999999999864 Td
+(BroadcastChannel cross-tab sync, and lazy-loaded JS chunks \(main JS chunk reduced from 2,020 kB to 364 kB\).) Tj
+ET
+0.9 0.96 0.93 rg
+49. 322.8899999999999864 m
+546.2799999999999727 322.8899999999999864 l
+549.041423749153978 322.8899999999999864 551.2799999999999727 320.6514237491539916 551.2799999999999727 317.8899999999999864 c
+551.2799999999999727 303.8899999999999864 l
+551.2799999999999727 301.1285762508459811 548.5185762508459675 298.8899999999999864 546.2799999999999727 298.8899999999999864 c
+49. 298.8899999999999864 l
+46.2385762508460303 298.8899999999999864 44. 301.6514237491539916 44. 303.8899999999999864 c
+44. 317.8899999999999864 l
+44. 320.6514237491539916 46.7614237491539697 322.8899999999999864 49. 322.8899999999999864 c
+h
+f
+BT
+/F2 12 Tf
+13.7999999999999989 TL
+0.176 0.459 0.361 rg
+54. 306.8899999999999864 Td
+(3. WHEN Do Automated & Background Processes Run?) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 286.8899999999999864 Td
+(• App Boot \(0 ms Blank Screen\): Inline theme-synced #app-splash paints immediately before React executes and fades) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 273.8899999999999864 Td
+(out cleanly on the very next paint frame with zero artificial delay.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 260.8899999999999864 Td
+(• Every Expense / Budget / Split Change: Local state updates instantaneously; cloud writes run immediately when) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 247.8899999999999864 Td
+(online or queue in lekkachara_pending_queue_v1 and auto-flush on reconnect; open tabs & widgets sync live via) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 234.8899999999999864 Td
+(BroadcastChannel.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 221.8899999999999864 Td
+(• Shared Split Updates: Whenever a peer logs or edits a shared bill, Postgres RLS + Supabase Realtime refreshes the) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 208.8899999999999864 Td
+(group \(<150ms debounce\) and Edge Function notify-split-expense sends closed-app Web Push notifications.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 195.8899999999999864 Td
+(• Daily 10:00 PM Nudge: If enabled, both an in-app scheduler and Supabase Edge Function send-daily-reminders) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 182.8899999999999864 Td
+(deliver closed-app Web Push reminders \(configurable time, message, and "only if no expense today"\).) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 169.8899999999999864 Td
+(• 1st Day of Every Month \(+ Jan 1\): Edge Function send-monthly-reports emails a detailed previous-month PDF) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 156.8899999999999864 Td
+(analysis \(highlighting Daily, Extra, Total & Category share\) to signed-in + extra recipient emails, and attaches the Full) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 143.8899999999999864 Td
+(Year PDF on January 1.) Tj
+ET
+0.9 0.96 0.93 rg
+49. 132.8899999999999864 m
+546.2799999999999727 132.8899999999999864 l
+549.041423749153978 132.8899999999999864 551.2799999999999727 130.6514237491539916 551.2799999999999727 127.8899999999999864 c
+551.2799999999999727 113.8899999999999864 l
+551.2799999999999727 111.1285762508459811 548.5185762508459675 108.8899999999999864 546.2799999999999727 108.8899999999999864 c
+49. 108.8899999999999864 l
+46.2385762508460303 108.8899999999999864 44. 111.6514237491539916 44. 113.8899999999999864 c
+44. 127.8899999999999864 l
+44. 130.6514237491539916 46.7614237491539697 132.8899999999999864 49. 132.8899999999999864 c
+h
+f
+BT
+/F2 12 Tf
+13.7999999999999989 TL
+0.176 0.459 0.361 rg
+54. 116.8899999999999864 Td
+(4. WHERE Does Everything Live?) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 96.8899999999999864 Td
+(• Frontend Web & PWA: Hosted on Vercel \(https://lekka-chara.vercel.app/\) built from) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 83.8899999999999864 Td
+(github.com/d-utkarsha/LekkaChara \(main branch\), installable on Android, iOS, and Windows Edge/Chrome.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 70.8899999999999864 Td
+(• Database & Auth: Supabase project \(ahhfvmxwwaadgqywsblt\): profiles, categories, expenses, monthly_budgets,) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.345 0.388 0.467 rg
+44. 22. Td
+(LekkaChara — Crafted with Love by D Utkarsha) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.345 0.388 0.467 rg
+499.2799999999999727 22. Td
+(Page 1 of 2) Tj
+ET
+endstream
+endobj
+5 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 595.2799999999999727 841.8899999999999864]
+/Contents 6 0 R
+>>
+endobj
+6 0 obj
+<<
+/Length 7543
+>>
+stream
+0.200025 w
+0 G
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 793.8899999999999864 Td
+(recurring_expenses, split_groups, split_expenses, split_group_access, push_subscriptions, and private receipts) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 780.8899999999999864 Td
+(storage bucket.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 767.8899999999999864 Td
+(• HTTP Security Headers: Enforced at the edge via vercel.json \(Strict-Transport-Security, X-Frame-Options DENY,) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 754.8899999999999864 Td
+(X-Content-Type-Options nosniff, Referrer-Policy, Permissions-Policy, and Content-Security-Policy\).) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 741.8899999999999864 Td
+(• Android Home Widget: Built in KWGT pulling private JSON feeds from Supabase Edge Functions alongside touch) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 728.8899999999999864 Td
+(shortcuts \(?add=1, ?tab=splits&kind=person\) and WidgetView \(?widget=1\).) Tj
+ET
+0.9 0.96 0.93 rg
+49. 717.8899999999999864 m
+546.2799999999999727 717.8899999999999864 l
+549.041423749153978 717.8899999999999864 551.2799999999999727 715.6514237491539916 551.2799999999999727 712.8899999999999864 c
+551.2799999999999727 698.8899999999999864 l
+551.2799999999999727 696.1285762508459811 548.5185762508459675 693.8899999999999864 546.2799999999999727 693.8899999999999864 c
+49. 693.8899999999999864 l
+46.2385762508460303 693.8899999999999864 44. 696.6514237491539916 44. 698.8899999999999864 c
+44. 712.8899999999999864 l
+44. 715.6514237491539916 46.7614237491539697 717.8899999999999864 49. 717.8899999999999864 c
+h
+f
+BT
+/F2 12 Tf
+13.7999999999999989 TL
+0.176 0.459 0.361 rg
+54. 701.8899999999999864 Td
+(5. HOW Security, Auto-Login, Sync & Scalability Work) Tj
+ET
+BT
+/F2 10.5 Tf
+12.0749999999999993 TL
+0.18 0.392 0.678 rg
+44. 681.8899999999999864 Td
+(5.1 Persistent Auto-Login & Cross-Tab Auth Lock) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+44. 667.8899999999999864 Td
+(Supabase JS persists PKCE sessions under storageKey "lekkachara_auth_token" with autoRefreshToken enabled. To) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+44. 654.8899999999999864 Td
+(prevent simultaneous Main App and Widget tabs from racing refresh tokens, a BroadcastChannel) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+44. 641.8899999999999864 Td
+(\("lekkachara_sync_bus"\) and storage event listener coordinate session and data updates. Coming back online) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+44. 628.8899999999999864 Td
+(automatically recovers existing sessions without dropping to Guest mode. Optional Continue with Google OAuth) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+44. 615.8899999999999864 Td
+(preserves any ?join=CODE invite across redirects.) Tj
+ET
+BT
+/F2 10.5 Tf
+12.0749999999999993 TL
+0.18 0.392 0.678 rg
+44. 598.8899999999999864 Td
+(5.2 Hardened Local App Lock & WebAuthn Biometrics) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 584.8899999999999864 Td
+(• Salted PBKDF2 PIN Hashing: Supports 4-digit or 6-digit PINs hashed with a unique 16-byte random salt and 100,000) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 571.8899999999999864 Td
+(SHA-256 PBKDF2 iterations \(with constant-time verification and seamless backward compatibility for legacy SHA-256) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 558.8899999999999864 Td
+(hashes\).) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 545.8899999999999864 Td
+(• Cooldown & Auto-Lock: Limits wrong PIN entries to 5 attempts followed by a 30-second cooldown, plus configurable) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 532.8899999999999864 Td
+(inactivity auto-lock \(Launch Only, 1m, 5m, 15m\) and an instant "Lock Now" control.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 519.8899999999999864 Td
+(• Native Biometrics: Uses browser WebAuthn platform authenticators \(Fingerprint / Face ID / Windows Hello\) with zero) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 506.8899999999999864 Td
+(external servers or fees.) Tj
+ET
+BT
+/F2 10.5 Tf
+12.0749999999999993 TL
+0.18 0.392 0.678 rg
+44. 489.8899999999999864 Td
+(5.3 Scalability, Code Splitting & Accessibility) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 475.8899999999999864 Td
+(• On-Demand Bundling: Vite 8 + Rolldown splits heavy libraries \(Recharts charts, jsPDF + html2canvas PDF engine,) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 462.8899999999999864 Td
+(SheetJS xlsx parser, Supabase client\) and lazy-loads Budget, Analytics, Splits, Settings, and WidgetView via) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 449.8899999999999864 Td
+(React.lazy.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 436.8899999999999864 Td
+(• Large History Pagination: Daily Expense lists paginate smoothly in batches of 60 entries \("Show Older Expenses"\) so) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 423.8899999999999864 Td
+(multi-year ledgers remain snappy.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 410.8899999999999864 Td
+(• WCAG Accessibility: Includes Skip-to-Content link, aria-current="page" landmarks, keyboard Escape closing for) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 397.8899999999999864 Td
+(modals, visible focus rings, 44px touch actions, prefers-reduced-motion compliance, and high-contrast status pills.) Tj
+ET
+0.9 0.96 0.93 rg
+49. 386.8899999999999864 m
+546.2799999999999727 386.8899999999999864 l
+549.041423749153978 386.8899999999999864 551.2799999999999727 384.6514237491539348 551.2799999999999727 381.8899999999999864 c
+551.2799999999999727 367.8899999999999864 l
+551.2799999999999727 365.128576250846038 548.5185762508459675 362.8899999999999864 546.2799999999999727 362.8899999999999864 c
+49. 362.8899999999999864 l
+46.2385762508460303 362.8899999999999864 44. 365.6514237491539348 44. 367.8899999999999864 c
+44. 381.8899999999999864 l
+44. 384.6514237491539348 46.7614237491539697 386.8899999999999864 49. 386.8899999999999864 c
+h
+f
+BT
+/F2 12 Tf
+13.7999999999999989 TL
+0.176 0.459 0.361 rg
+54. 370.8899999999999864 Td
+(6. Verification & Test Summary) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 350.8899999999999864 Td
+(• Automated Test Suite: 26 Vitest unit & integration tests across 4 files covering leap-year calendar math, two-way) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 337.8899999999999864 Td
+(daily/monthly allowance sync, Excel import parsing, split settlement normalization, and salted PBKDF2 PIN verification.) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+48. 324.8899999999999864 Td
+(• Static Checks & Build: Zero oxlint warnings/errors; clean TypeScript compilation \(tsc -b\) and production bundle verified) Tj
+ET
+BT
+/F1 9.5 Tf
+10.9249999999999989 TL
+0.078 0.098 0.137 rg
+56. 311.8899999999999864 Td
+(across mobile \(360x800, 390x844\) and desktop viewports.) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.345 0.388 0.467 rg
+44. 22. Td
+(LekkaChara — Crafted with Love by D Utkarsha) Tj
+ET
+BT
+/F1 8.5 Tf
+9.7749999999999986 TL
+0.345 0.388 0.467 rg
+499.2799999999999727 22. Td
+(Page 2 of 2) Tj
+ET
+endstream
+endobj
+1 0 obj
+<</Type /Pages
+/Kids [3 0 R 5 0 R ]
+/Count 2
+>>
+endobj
+7 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+8 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+9 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+10 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+11 0 obj
+<<
+/Type /Font
+/BaseFont /Courier
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+12 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+13 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+14 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+15 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Roman
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+16 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+17 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Italic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+18 0 obj
+<<
+/Type /Font
+/BaseFont /Times-BoldItalic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+19 0 obj
+<<
+/Type /Font
+/BaseFont /ZapfDingbats
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+20 0 obj
+<<
+/Type /Font
+/BaseFont /Symbol
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+2 0 obj
+<<
+/ProcSet [/PDF /Text /ImageB /ImageC /ImageI]
+/Font <<
+/F1 7 0 R
+/F2 8 0 R
+/F3 9 0 R
+/F4 10 0 R
+/F5 11 0 R
+/F6 12 0 R
+/F7 13 0 R
+/F8 14 0 R
+/F9 15 0 R
+/F10 16 0 R
+/F11 17 0 R
+/F12 18 0 R
+/F13 19 0 R
+/F14 20 0 R
+>>
+/XObject <<
+>>
+>>
+endobj
+21 0 obj
+<<
+/Producer (jsPDF 4.2.1)
+/CreationDate (D:20270102193734+05'30')
+>>
+endobj
+22 0 obj
+<<
+/Type /Catalog
+/Pages 1 0 R
+/OpenAction [3 0 R /FitH null]
+/PageLayout /OneColumn
+>>
+endobj
+xref
+0 23
+0000000000 65535 f 
+0000019590 00000 n 
+0000021415 00000 n 
+0000000015 00000 n 
+0000000152 00000 n 
+0000011858 00000 n 
+0000011995 00000 n 
+0000019653 00000 n 
+0000019778 00000 n 
+0000019908 00000 n 
+0000020041 00000 n 
+0000020179 00000 n 
+0000020303 00000 n 
+0000020432 00000 n 
+0000020564 00000 n 
+0000020700 00000 n 
+0000020828 00000 n 
+0000020955 00000 n 
+0000021084 00000 n 
+0000021217 00000 n 
+0000021319 00000 n 
+0000021665 00000 n 
+0000021751 00000 n 
+trailer
+<<
+/Size 23
+/Root 22 0 R
+/Info 21 0 R
+/ID [ <9C1DC283B74ED6817BFF37F5EC82243E> <9C1DC283B74ED6817BFF37F5EC82243E> ]
+>>
+startxref
+21855
+%%EOF

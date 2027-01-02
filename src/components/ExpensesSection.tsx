@@ -32,6 +32,7 @@ interface ExpensesSectionProps {
   settings: AppSettings;
   initialCatFilter?: string | null;
   onClearInitialCatFilter?: () => void;
+  onLoadSampleData?: () => void;
   onOpenAdd: (prefill?: Partial<Omit<Expense, 'id' | 'createdAt'>>) => void;
   onEdit: (expense: Expense) => void;
   onDelete: (id: string) => void;
@@ -49,6 +50,7 @@ export function ExpensesSection({
   settings,
   initialCatFilter,
   onClearInitialCatFilter,
+  onLoadSampleData,
   onOpenAdd,
   onEdit,
   onDelete,
@@ -62,6 +64,7 @@ export function ExpensesSection({
   const [methodFilter, setMethodFilter] = useState<string>('All');
   const [showCalendar, setShowCalendar] = useState(false);
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const [visibleLimit, setVisibleLimit] = useState(60);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
 
   useEffect(() => {
@@ -137,10 +140,15 @@ export function ExpensesSection({
       .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate) || b.createdAt.localeCompare(a.createdAt));
   }, [monthExpenses, catFilter, typeFilter, methodFilter, selectedDay, search]);
 
+  const paginatedExpenses = useMemo(
+    () => filteredExpenses.slice(0, visibleLimit),
+    [filteredExpenses, visibleLimit]
+  );
+
   const groupedByDate = useMemo(() => {
     const groups: { date: string; items: Expense[]; total: number }[] = [];
     const map = new Map<string, Expense[]>();
-    for (const e of filteredExpenses) {
+    for (const e of paginatedExpenses) {
       const list = map.get(e.expenseDate) || [];
       list.push(e);
       map.set(e.expenseDate, list);
@@ -153,7 +161,7 @@ export function ExpensesSection({
       });
     }
     return groups;
-  }, [filteredExpenses]);
+  }, [paginatedExpenses]);
 
   const handleOpenReceipt = async (e: Expense) => {
     if (e.receiptDataUrl) {
@@ -459,8 +467,20 @@ export function ExpensesSection({
             No expenses here yet
           </p>
           <p className="text-xs text-[#586377] dark:text-[#A6B1C4] mt-1">
-            Tap “Add Expense” or import your 2026 Excel sheet in Analytics.
+            Tap “Add Expense” or import your Excel/CSV statement in Settings.
           </p>
+          {expenses.length === 0 && onLoadSampleData && (
+            <button
+              type="button"
+              onClick={() => {
+                playPopTick(settings.soundEffects);
+                onLoadSampleData();
+              }}
+              className="mt-4 px-4 py-2 rounded-2xl btn-soft text-xs font-bold inline-flex items-center gap-1.5 tactile-press"
+            >
+              Try Sample Data
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-2.5">
@@ -538,8 +558,9 @@ export function ExpensesSection({
                           <button
                             type="button"
                             onClick={() => handleOpenReceipt(item)}
-                            className="p-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-[#6E9FE0]"
+                            className="p-2.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-[#6E9FE0]"
                             title="View receipt"
+                            aria-label="View receipt"
                           >
                             <ImageIcon className="w-3.5 h-3.5" />
                           </button>
@@ -547,16 +568,18 @@ export function ExpensesSection({
                         <button
                           type="button"
                           onClick={() => onEdit(item)}
-                          className="p-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-[#586377]"
+                          className="p-2.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-[#586377]"
                           title="Edit"
+                          aria-label="Edit expense"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => onDelete(item.id)}
-                          className="p-1.5 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-500"
+                          className="p-2.5 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-500"
                           title="Delete"
+                          aria-label="Delete expense"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -567,6 +590,21 @@ export function ExpensesSection({
               </div>
             </div>
           ))}
+
+          {filteredExpenses.length > visibleLimit && (
+            <div className="pt-1 flex justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  playPopTick(settings.soundEffects);
+                  setVisibleLimit((n) => n + 60);
+                }}
+                className="px-4 py-2.5 rounded-2xl btn-ghost border border-black/8 dark:border-white/10 text-xs font-semibold tactile-press"
+              >
+                Show Older Expenses (<span className="font-num">{filteredExpenses.length - visibleLimit}</span> more)
+              </button>
+            </div>
+          )}
         </div>
       )}
 

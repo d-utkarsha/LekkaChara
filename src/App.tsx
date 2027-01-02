@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import {
   BarChart3,
   Cloud,
@@ -16,24 +16,48 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { AnalyticsSection } from './components/AnalyticsSection';
 import { AuthModal } from './components/AuthModal';
-import { BudgetSection } from './components/BudgetSection';
 import { ExpensesSection } from './components/ExpensesSection';
 import { OnboardingGuideModal } from './components/OnboardingGuideModal';
 import { PinLockScreen } from './components/PinLockScreen';
 import { QuickAddModal } from './components/QuickAddModal';
-import { SettingsSection } from './components/SettingsSection';
-import { SplitsSection } from './components/SplitsSection';
-import { WidgetView } from './components/WidgetView';
 import { useExpenseStore } from './hooks/useExpenseStore';
 import { ACCENT_PRESETS, APP_NAME, APP_TAGLINE } from './lib/constants';
 import { toISODate, toYearMonth } from './lib/finance';
 import { showExpenseReminderNotification, requestReminderPermission } from './lib/notifications';
-import { exportMonthlyStatementPdf, exportYearlyReportPdf } from './lib/pdfExport';
 import { syncPushSubscriptionToCloud } from './lib/webPush';
 import { playModalOpenChime, playPopTick } from './lib/sound';
 import type { Expense, GroupKind, SectionTab } from './types';
+
+const AnalyticsSection = lazy(() =>
+  import('./components/AnalyticsSection').then((m) => ({ default: m.AnalyticsSection }))
+);
+const BudgetSection = lazy(() =>
+  import('./components/BudgetSection').then((m) => ({ default: m.BudgetSection }))
+);
+const SettingsSection = lazy(() =>
+  import('./components/SettingsSection').then((m) => ({ default: m.SettingsSection }))
+);
+const SplitsSection = lazy(() =>
+  import('./components/SplitsSection').then((m) => ({ default: m.SplitsSection }))
+);
+const WidgetView = lazy(() =>
+  import('./components/WidgetView').then((m) => ({ default: m.WidgetView }))
+);
+
+function SectionSkeleton() {
+  return (
+    <div className="rounded-3xl bg-white dark:bg-[#161B26] p-6 border border-black/[0.06] dark:border-white/[0.08] animate-pulse space-y-3">
+      <div className="h-4 w-32 rounded-full bg-black/10 dark:bg-white/10" />
+      <div className="h-8 w-48 rounded-2xl bg-black/10 dark:bg-white/10" />
+      <div className="grid grid-cols-3 gap-2.5 pt-2">
+        <div className="h-20 rounded-2xl bg-black/5 dark:bg-white/5" />
+        <div className="h-20 rounded-2xl bg-black/5 dark:bg-white/5" />
+        <div className="h-20 rounded-2xl bg-black/5 dark:bg-white/5" />
+      </div>
+    </div>
+  );
+}
 
 function readInitialQuickAdd(): Partial<Omit<Expense, 'id' | 'createdAt'>> | null {
   const params = new URLSearchParams(window.location.search);
@@ -50,7 +74,17 @@ function readInitialQuickAdd(): Partial<Omit<Expense, 'id' | 'createdAt'>> | nul
 function readInitialJoinCode(): string | null {
   const params = new URLSearchParams(window.location.search);
   const code = params.get('join');
-  return code ? code.trim().toUpperCase() : null;
+  if (code) return code.trim().toUpperCase();
+  try {
+    const saved = localStorage.getItem('lekkachara_oauth_join_code');
+    if (saved) {
+      localStorage.removeItem('lekkachara_oauth_join_code');
+      return saved.trim().toUpperCase();
+    }
+  } catch {
+    // Ignore storage error
+  }
+  return null;
 }
 
 function readInitialTab(fallback: SectionTab): SectionTab {
@@ -208,28 +242,31 @@ export function App() {
     if (!pendingReport || store.syncing) return;
     const { ym, yearly } = pendingReport;
     const timer = window.setTimeout(() => {
-      setPendingReport(null);
-      const b = store.getMonthBudget(ym);
-      exportMonthlyStatementPdf(
-        store.expenses,
-        ym,
-        b,
-        store.settings.displayName || 'Personal',
-        store.settings.currencySymbol
-      );
-      if (yearly) {
-        exportYearlyReportPdf(
+      void (async () => {
+        setPendingReport(null);
+        const b = store.getMonthBudget(ym);
+        const { exportMonthlyStatementPdf, exportYearlyReportPdf } = await import('./lib/pdfExport');
+        exportMonthlyStatementPdf(
           store.expenses,
-          yearly,
+          ym,
+          b,
           store.settings.displayName || 'Personal',
           store.settings.currencySymbol
         );
-      }
-      setJoinBanner(
-        yearly
-          ? `Downloaded ${ym} Monthly & ${yearly} Yearly PDF reports!`
-          : `Downloaded ${ym} Monthly PDF report!`
-      );
+        if (yearly) {
+          exportYearlyReportPdf(
+            store.expenses,
+            yearly,
+            store.settings.displayName || 'Personal',
+            store.settings.currencySymbol
+          );
+        }
+        setJoinBanner(
+          yearly
+            ? `Downloaded ${ym} Monthly & ${yearly} Yearly PDF reports!`
+            : `Downloaded ${ym} Monthly PDF report!`
+        );
+      })();
     }, 350);
     return () => window.clearTimeout(timer);
   }, [pendingReport, store]);
@@ -382,8 +419,34 @@ export function App() {
     return () => window.clearTimeout(id);
   }, [undoToast, dismissUndoToast]);
 
+  // Auto-lock after configured inactivity minutes when PIN Lock is active
+  const autoLockMin = store.settings.autoLockMinutes ?? 0;
+  useEffect(() => {
+    if (!store.settings.pinHash || !unlocked || autoLockMin <= 0) return;
+    let timer: number | null = null;
+    const ms = autoLockMin * 60_000;
+    const resetTimer = () => {
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => setUnlocked(false), ms);
+    };
+    resetTimer();
+    const events = ['pointerdown', 'keydown', 'scroll'];
+    for (const ev of events) window.addEventListener(ev, resetTimer, { passive: true });
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      for (const ev of events) window.removeEventListener(ev, resetTimer);
+    };
+  }, [store.settings.pinHash, unlocked, autoLockMin]);
+
   if (store.settings.pinHash && !unlocked) {
-    return <PinLockScreen pinHash={store.settings.pinHash} onUnlock={() => setUnlocked(true)} />;
+    return (
+      <PinLockScreen
+        pinHash={store.settings.pinHash}
+        pinLength={store.settings.pinLength}
+        biometricCredentialId={store.settings.biometricCredentialId}
+        onUnlock={() => setUnlocked(true)}
+      />
+    );
   }
 
   const budgetConfig = store.getMonthBudget(selectedYM);
@@ -437,6 +500,12 @@ export function App() {
 
   return (
     <div className="min-h-dvh bg-[#F5F7FC] dark:bg-[#0D1017] text-[#171C26] dark:text-[#F4F6FB] flex flex-col md:flex-row">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[120] focus:px-3.5 focus:py-2 focus:rounded-xl focus:bg-[#141923] focus:text-white focus:text-xs focus:font-bold"
+      >
+        Skip to content
+      </a>
       {/* Desktop / Windows Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-white/90 dark:bg-[#161B26]/92 backdrop-blur-xl border-r border-black/5 dark:border-white/5 p-5 justify-between">
         <div className="space-y-6">
@@ -456,7 +525,7 @@ export function App() {
             <Plus className="w-4 h-4" /> Add Expense
           </button>
 
-          <nav className="space-y-1.5">
+          <nav className="space-y-1.5" aria-label="Primary sections">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = !widgetMode && activeTab === item.id;
@@ -464,6 +533,7 @@ export function App() {
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => switchTab(item.id)}
                   className={`w-full px-3.5 py-2.5 rounded-2xl font-label text-sm font-semibold flex items-center gap-3 tactile-press ${
                     active
@@ -478,6 +548,7 @@ export function App() {
             })}
             <button
               type="button"
+              aria-current={widgetMode ? 'page' : undefined}
               onClick={() => {
                 playPopTick(store.settings.soundEffects);
                 setWidgetMode(true);
@@ -493,6 +564,7 @@ export function App() {
             </button>
             <button
               type="button"
+              aria-current={!widgetMode && activeTab === 'settings' ? 'page' : undefined}
               onClick={() => switchTab('settings')}
               className={`w-full px-3.5 py-2.5 rounded-2xl font-label text-sm font-semibold flex items-center gap-3 tactile-press ${
                 !widgetMode && activeTab === 'settings'
@@ -652,7 +724,7 @@ export function App() {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-4xl mx-auto px-4 pt-5 pb-28 md:py-8 md:px-8 space-y-5">
+        <main id="main-content" className="flex-1 w-full max-w-4xl mx-auto px-4 pt-5 pb-28 md:py-8 md:px-8 space-y-5">
           {swRegistration && (
             <div className="px-4 py-2.5 rounded-2xl accent-soft-pill text-xs font-semibold flex items-center justify-between gap-3 animate-chime-pop">
               <span>A fresh version of {APP_NAME} is ready!</span>
@@ -669,13 +741,14 @@ export function App() {
           {joinBanner && (
             <div className="mb-4 px-4 py-2.5 rounded-2xl bg-[#E8F2FF] dark:bg-[#1E2E45] text-[#2E64AD] dark:text-[#8FC0FF] text-xs font-semibold flex items-center justify-between">
               <span>{joinBanner}</span>
-              <button type="button" onClick={() => setJoinBanner(null)}>
+              <button type="button" aria-label="Dismiss banner" onClick={() => setJoinBanner(null)}>
                 <X className="w-4 h-4" />
               </button>
             </div>
           )}
 
           {widgetMode ? (
+            <Suspense fallback={<SectionSkeleton />}>
             <WidgetView
               expenses={store.expenses}
               budgetConfig={budgetConfig}
@@ -699,8 +772,9 @@ export function App() {
                 }
               }}
             />
+            </Suspense>
           ) : (
-            <>
+            <Suspense fallback={<SectionSkeleton />}>
           {activeTab === 'expenses' && (
             <div key="tab-expenses" className="animate-card-in">
               <ExpensesSection
@@ -712,6 +786,7 @@ export function App() {
                 settings={store.settings}
                 initialCatFilter={inspectCategory}
                 onClearInitialCatFilter={() => setInspectCategory(null)}
+                onLoadSampleData={store.loadSampleData}
                 onOpenAdd={openNewAdd}
                 onEdit={(exp) => {
                   playModalOpenChime(store.settings.soundEffects);
@@ -812,9 +887,12 @@ export function App() {
               syncing={store.syncing}
               isOnline={store.isOnline}
               syncMessage={store.syncMessage}
+              lastSyncedAt={store.lastSyncedAt}
+              pendingQueueCount={store.pendingQueueCount}
               onOpenAuth={() => setAuthOpen(true)}
               onRefreshCloud={store.refreshCloud}
               onSignOut={store.signOut}
+              onLockNow={store.settings.pinHash ? () => setUnlocked(false) : undefined}
               settings={store.settings}
               onUpdateSettings={store.updateSettings}
               categories={store.categories}
@@ -829,7 +907,7 @@ export function App() {
             />
             </div>
           )}
-            </>
+            </Suspense>
           )}
         </main>
       </div>
@@ -877,7 +955,7 @@ export function App() {
       )}
 
       {/* Mobile Floating Pill Bottom Tab Bar */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-1 pointer-events-none">
+      <nav aria-label="Mobile sections" className="md:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-1 pointer-events-none">
         <div className="max-w-md mx-auto pointer-events-auto rounded-full bg-white/94 dark:bg-[#161B26]/95 backdrop-blur-xl border border-black/[0.07] dark:border-white/[0.09] shadow-xl px-2 py-1.5 grid grid-cols-5 items-center gap-1">
           {navItems.slice(0, 2).map((item) => {
             const Icon = item.icon;
@@ -886,6 +964,7 @@ export function App() {
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => switchTab(item.id)}
                 className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-full font-label text-[10px] font-semibold transition tactile-press ${
                   active
@@ -918,6 +997,7 @@ export function App() {
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => switchTab(item.id)}
                 className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-full font-label text-[10px] font-semibold transition tactile-press ${
                   active
@@ -947,7 +1027,7 @@ export function App() {
         uploadReceipt={store.uploadReceipt}
       />
 
-      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
+      <AuthModal open={authOpen} inviteCode={pendingJoinCode} onClose={() => setAuthOpen(false)} />
 
       {guideOpen && (
         <OnboardingGuideModal

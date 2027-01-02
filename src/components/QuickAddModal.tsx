@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Camera, ClipboardPaste, Sparkles, Tag, X } from 'lucide-react';
 import { PAYMENT_METHODS, PASTEL_STYLES } from '../lib/constants';
@@ -69,6 +69,14 @@ function QuickAddForm({
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const handleParseSms = () => {
     if (!smsText.trim()) return;
     playPopTick(soundEnabled);
@@ -131,7 +139,12 @@ function QuickAddForm({
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
+    <div
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={editingExpense ? 'Edit Expense' : 'Add Expense'}
+    >
       <div className="w-full sm:max-w-lg max-h-[85dvh] overflow-y-auto overflow-x-hidden rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#171A23] p-5 sm:p-6 shadow-2xl border border-black/5 dark:border-white/10 animate-sheet-up">
         <div className="sticky top-0 z-10 bg-white dark:bg-[#171A23] pb-3 mb-3 border-b border-black/5 dark:border-white/5 flex items-center justify-between">
           <div>

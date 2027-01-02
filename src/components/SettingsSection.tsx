@@ -9,6 +9,8 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  Fingerprint,
+  KeyRound,
   Lock,
   LogOut,
   Mail,
@@ -16,6 +18,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
   Sliders,
   Trash2,
   Upload,
@@ -29,13 +32,15 @@ import {
   PASTEL_STYLES,
   PAYMENT_METHODS,
 } from '../lib/constants';
+import { isBiometricSupported, registerDeviceBiometric } from '../lib/biometrics';
 import {
   formatINR,
   getDaysInMonth,
-  sha256Hex,
+  hashPinPBKDF2,
   syncBudgetFromDaily,
   syncDailyFromBudget,
 } from '../lib/finance';
+import { supabase } from '../lib/supabase';
 import {
   getNotificationPermissionState,
   requestReminderPermission,
@@ -64,9 +69,12 @@ interface SettingsSectionProps {
   syncing: boolean;
   isOnline: boolean;
   syncMessage: string;
+  lastSyncedAt?: string | null;
+  pendingQueueCount?: number;
   onOpenAuth: () => void;
   onRefreshCloud: () => Promise<void>;
   onSignOut: () => Promise<void>;
+  onLockNow?: () => void;
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   categories: Category[];
@@ -85,9 +93,12 @@ export function SettingsSection({
   syncing,
   isOnline,
   syncMessage,
+  lastSyncedAt,
+  pendingQueueCount = 0,
   onOpenAuth,
   onRefreshCloud,
   onSignOut,
+  onLockNow,
   settings,
   onUpdateSettings,
   categories,
@@ -101,7 +112,13 @@ export function SettingsSection({
   onResetLocal,
 }: SettingsSectionProps) {
   const [pinInput, setPinInput] = useState('');
+  const [pinLenChoice, setPinLenChoice] = useState<4 | 6>(settings.pinLength === 6 ? 6 : 4);
   const [showPin, setShowPin] = useState(false);
+  const [securityMsg, setSecurityMsg] = useState<string | null>(null);
+  const [pwOpen, setPwOpen] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [pwStatus, setPwStatus] = useState<string | null>(null);
+  const bioSupported = isBiometricSupported();
 
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [catName, setCatName] = useState('');
@@ -162,10 +179,38 @@ export function SettingsSection({
 
   const handleSetPin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{4}$/.test(pinInput)) return;
-    const hash = await sha256Hex(pinInput);
-    await onUpdateSettings({ pinHash: hash });
+    const rx = pinLenChoice === 6 ? /^\d{6}$/ : /^\d{4}$/;
+    if (!rx.test(pinInput)) return;
+    const hash = await hashPinPBKDF2(pinInput);
+    await onUpdateSettings({ pinHash: hash, pinLength: pinLenChoice });
     setPinInput('');
+    setSecurityMsg(`${pinLenChoice}-digit PBKDF2 PIN Lock enabled.`);
+  };
+
+  const handleEnableBiometrics = async () => {
+    setSecurityMsg(null);
+    try {
+      const credId = await registerDeviceBiometric(settings.displayName || user?.email || 'You');
+      await onUpdateSettings({ biometricCredentialId: credId });
+      playPopTick(settings.soundEffects);
+      setSecurityMsg('Fingerprint / Face Unlock registered on this device.');
+    } catch (err) {
+      setSecurityMsg(err instanceof Error ? err.message : 'Biometric setup cancelled.');
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase || newPassword.length < 6) return;
+    setPwStatus(null);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      setPwStatus(error.message);
+    } else {
+      setNewPassword('');
+      setPwOpen(false);
+      setPwStatus('Password updated securely across sessions.');
+    }
   };
 
   const handleSaveCategory = async (e: React.FormEvent) => {
@@ -290,8 +335,12 @@ export function SettingsSection({
                   {isOnline ? 'Online' : 'Offline'}
                 </span>
               </div>
-              <p className="text-xs text-[#647084] dark:text-[#9AA5B8] truncate">
-                {user ? `${user.email} • ${syncMessage}` : syncMessage}
+              <p className="text-xs text-[#647084] dark:text-[#9AA5B8] break-all">
+                {user
+                  ? `${user.email} • ${syncMessage}${lastSyncedAt ? ` (${lastSyncedAt})` : ''}${
+                      pendingQueueCount > 0 ? ` • ${pendingQueueCount} queued` : ''
+                    }`
+                  : `${syncMessage}${pendingQueueCount > 0 ? ` • ${pendingQueueCount} queued` : ''}`}
               </p>
             </div>
           </div>
@@ -339,6 +388,48 @@ export function SettingsSection({
             )}
           </div>
         </div>
+
+        {user && (
+          <div className="mt-3 pt-3 border-t border-black/5 dark:border-white/10 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-[#586377] dark:text-[#A6B1C4] flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#5EA38C]" />
+                Auto-stays signed in across visits
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPwOpen((v) => !v);
+                  setPwStatus(null);
+                }}
+                className="font-semibold flex items-center gap-1 hover:underline"
+                style={{ color: 'var(--accent-primary)' }}
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                {pwOpen ? 'Cancel' : 'Change Password'}
+              </button>
+            </div>
+            {pwOpen && (
+              <form onSubmit={handleChangePassword} className="flex gap-2">
+                <input
+                  type="password"
+                  minLength={6}
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="New password (min 6 chars)"
+                  className="flex-1 px-3 py-2 rounded-xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs outline-none"
+                />
+                <button type="submit" className="px-3.5 py-2 rounded-xl accent-btn text-xs font-semibold">
+                  Update
+                </button>
+              </form>
+            )}
+            {pwStatus && (
+              <p className="text-xs text-[#2D755C] dark:text-[#84D1B5]">{pwStatus}</p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 2. General & Preferences */}
@@ -666,48 +757,139 @@ export function SettingsSection({
         </div>
 
         {settings.pinHash ? (
-          <div className="flex flex-wrap items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B]">
-            <span className="text-xs font-semibold text-[#2D755C] dark:text-[#84D1B5]">
-              4-Digit PIN Lock Enabled
-            </span>
-            <button
-              type="button"
-              onClick={() => void onUpdateSettings({ pinHash: null })}
-              className="px-2.5 py-1 rounded-xl bg-white/85 dark:bg-[#161B26] text-xs font-semibold text-rose-500"
-            >
-              Remove PIN
-            </button>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B]">
+              <span className="text-xs font-semibold text-[#2D755C] dark:text-[#84D1B5] flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4" />
+                {settings.pinLength === 6 ? '6-Digit' : '4-Digit'} Salted PIN Lock Enabled
+              </span>
+              <div className="flex items-center gap-2">
+                {onLockNow && (
+                  <button
+                    type="button"
+                    onClick={onLockNow}
+                    className="px-2.5 py-1 rounded-xl bg-white/90 dark:bg-[#161B26] text-xs font-semibold text-[#141923] dark:text-white"
+                  >
+                    Lock Now
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    void onUpdateSettings({ pinHash: null, biometricCredentialId: null })
+                  }
+                  className="px-2.5 py-1 rounded-xl bg-white/90 dark:bg-[#161B26] text-xs font-semibold text-rose-500"
+                >
+                  Remove PIN
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#647084] mb-1">
+                  Auto-Lock After Inactivity
+                </label>
+                <select
+                  value={settings.autoLockMinutes ?? 0}
+                  onChange={(e) =>
+                    void onUpdateSettings({
+                      autoLockMinutes: Number(e.target.value) as 0 | 1 | 5 | 15,
+                    })
+                  }
+                  className="w-full px-3 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-medium outline-none"
+                >
+                  <option value={0}>On Launch Only</option>
+                  <option value={1}>After 1 minute idle</option>
+                  <option value={5}>After 5 minutes idle</option>
+                  <option value={15}>After 15 minutes idle</option>
+                </select>
+              </div>
+
+              {bioSupported && (
+                <div className="flex items-end">
+                  {settings.biometricCredentialId ? (
+                    <button
+                      type="button"
+                      onClick={() => void onUpdateSettings({ biometricCredentialId: null })}
+                      className="w-full px-3 py-2 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B] text-[#2D755C] dark:text-[#84D1B5] text-xs font-semibold flex items-center justify-center gap-1.5"
+                    >
+                      <Fingerprint className="w-4 h-4" /> Biometric Active (Tap to Remove)
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleEnableBiometrics()}
+                      className="w-full px-3 py-2 rounded-2xl btn-soft text-xs font-semibold flex items-center justify-center gap-1.5"
+                    >
+                      <Fingerprint className="w-4 h-4" /> Enable Fingerprint / Face ID
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         ) : (
-          <form onSubmit={handleSetPin} className="flex gap-2">
-            <div className="relative flex-1">
-              <input
-                type={showPin ? 'text' : 'password'}
-                maxLength={4}
-                pattern="\d{4}"
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                placeholder="Set 4-digit PIN"
-                className="w-full px-3.5 pr-9 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs outline-none"
-              />
+          <form onSubmit={handleSetPin} className="space-y-2">
+            <div className="flex items-center gap-2">
+              {([4, 6] as const).map((len) => (
+                <button
+                  key={len}
+                  type="button"
+                  onClick={() => {
+                    setPinLenChoice(len);
+                    setPinInput('');
+                  }}
+                  className={`px-3 py-1 rounded-xl text-xs font-semibold ${
+                    pinLenChoice === len
+                      ? 'accent-soft-pill'
+                      : 'bg-[#F5F7FC] dark:bg-[#1F2636] text-[#647084]'
+                  }`}
+                >
+                  {len}-Digit PIN
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <input
+                  type={showPin ? 'text' : 'password'}
+                  maxLength={pinLenChoice}
+                  pattern={pinLenChoice === 6 ? '\\d{6}' : '\\d{4}'}
+                  value={pinInput}
+                  onChange={(e) =>
+                    setPinInput(e.target.value.replace(/\D/g, '').slice(0, pinLenChoice))
+                  }
+                  placeholder={`Set ${pinLenChoice}-digit PIN`}
+                  className="w-full px-3.5 pr-9 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636] text-xs font-num outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPin((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#647084]"
+                  aria-label={showPin ? 'Hide PIN' : 'Show PIN'}
+                >
+                  {showPin ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
               <button
-                type="button"
-                onClick={() => setShowPin((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#647084]"
-                aria-label={showPin ? 'Hide PIN' : 'Show PIN'}
+                type="submit"
+                disabled={pinInput.length !== pinLenChoice}
+                className="px-4 py-2 rounded-2xl bg-[#9B89D9] text-white text-xs font-semibold disabled:opacity-50"
               >
-                {showPin ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                Lock App
               </button>
             </div>
-            <button
-              type="submit"
-              disabled={pinInput.length !== 4}
-              className="px-4 py-2 rounded-2xl bg-[#9B89D9] text-white text-xs font-semibold disabled:opacity-50"
-            >
-              Lock App
-            </button>
           </form>
         )}
+        {securityMsg && (
+          <p className="text-xs text-[#2D755C] dark:text-[#84D1B5]">{securityMsg}</p>
+        )}
+
+        <p className="text-[11px] text-[#586377] dark:text-[#A6B1C4] bg-[#F5F7FC] dark:bg-[#1F2636] px-3.5 py-2.5 rounded-2xl leading-relaxed">
+          <strong className="text-[#141923] dark:text-white">Privacy &amp; Ownership:</strong>{' '}
+          Your expenses are isolated with Postgres Row-Level Security, sent over HTTPS/TLS, contain zero third-party ad trackers, and can be exported or wiped anytime.
+        </p>
       </div>
 
       {/* 4. Custom Category Studio */}

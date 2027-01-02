@@ -9,9 +9,12 @@ import {
   formatDateDMY,
   formatINR,
   getDaysInMonth,
+  hashPinPBKDF2,
   isValidISODate,
+  sha256Hex,
   syncBudgetFromDaily,
   syncDailyFromBudget,
+  verifyPinHash,
 } from '../finance';
 import type { Expense, MonthlyBudget, SplitExpense, SplitGroup } from '../../types';
 
@@ -419,5 +422,26 @@ describe('1-on-1 & Group Split ledger math', () => {
 
     const allWeeks = computeWeeklyBreakdown(sample, '2026-12', true);
     expect(allWeeks[4].total).toBe(500);
+  });
+});
+
+describe('Security PIN hashing (PBKDF2 + legacy SHA-256 compatibility)', () => {
+  it('hashes with unique random salts and verifies 4-digit and 6-digit PINs', async () => {
+    const hashA = await hashPinPBKDF2('2580');
+    const hashB = await hashPinPBKDF2('2580');
+    expect(hashA.startsWith('pbkdf2$')).toBe(true);
+    expect(hashA).not.toBe(hashB);
+    expect(await verifyPinHash('2580', hashA)).toBe(true);
+    expect(await verifyPinHash('1234', hashA)).toBe(false);
+
+    const hash6 = await hashPinPBKDF2('246810');
+    expect(await verifyPinHash('246810', hash6)).toBe(true);
+    expect(await verifyPinHash('246811', hash6)).toBe(false);
+  });
+
+  it('continues verifying legacy unsalted SHA-256 PIN hashes seamlessly', async () => {
+    const legacy = await sha256Hex('4321');
+    expect(await verifyPinHash('4321', legacy)).toBe(true);
+    expect(await verifyPinHash('9999', legacy)).toBe(false);
   });
 });

@@ -1305,7 +1305,9 @@ export function SplitsSection({
                           <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#171C26] dark:text-white min-w-0">
                             <span>{s.fromName}</span>
                             <span className="text-[#586377] dark:text-[#A6B1C4] font-normal">
-                              needs to give
+                              {s.fromName === 'You' || s.fromName.startsWith('You (')
+                                ? 'need to give'
+                                : 'needs to give'}
                             </span>
                             <span>{s.toName}</span>
                             <span className="font-num font-bold tabular-nums text-[#A66E12] dark:text-[#F5CC7A] ml-0.5">
