@@ -32,3 +32,14 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>
 );
+
+const dismissSplash = () => {
+  const splash = document.getElementById('app-splash');
+  if (!splash) return;
+  splash.classList.add('is-done');
+  window.setTimeout(() => splash.remove(), 240);
+};
+
+requestAnimationFrame(() => {
+  requestAnimationFrame(dismissSplash);
+});

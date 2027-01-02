@@ -846,6 +846,7 @@ export function SettingsSection({
       {/* 5. Notifications, Split Alerts & Monthly Reports */}
       <div
         id="sec-alerts"
+        data-tour="settings-alerts"
         className="scroll-mt-20 rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">

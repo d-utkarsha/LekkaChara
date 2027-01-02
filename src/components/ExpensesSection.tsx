@@ -157,7 +157,10 @@ export function ExpensesSection({
   return (
     <div className="space-y-4 animate-card-in">
       {/* Bold Minimalist Hero: Today's Spend | Max Allowed | Daily Avg */}
-      <div className="rounded-3xl pastel-hero-light p-4 sm:p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-3.5">
+      <div
+        data-tour="expenses-hero"
+        className="rounded-3xl pastel-hero-light p-4 sm:p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-3.5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div>
             <p className="type-eyebrow" style={{ color: 'var(--accent-primary)' }}>

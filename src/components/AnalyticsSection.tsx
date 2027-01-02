@@ -174,7 +174,10 @@ export function AnalyticsSection({
       </div>
 
       {/* Export Hub */}
-      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-3">
+      <div
+        data-tour="analytics-export"
+        className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-3"
+      >
         <div className="flex items-center gap-2">
           <FileSpreadsheet className="w-4 h-4 text-[#5EA38C]" />
           <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">

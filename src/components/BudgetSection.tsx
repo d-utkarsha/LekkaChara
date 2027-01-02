@@ -211,7 +211,10 @@ export function BudgetSection({
   return (
     <div className="space-y-4 animate-card-in">
       {/* Unified Monthly Spend (Moved from Expenses) + Mutual Budget Card (Zero Duplication) */}
-      <div className="rounded-3xl pastel-hero-light p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-4">
+      <div
+        data-tour="budget-hero"
+        className="rounded-3xl pastel-hero-light p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-4"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="type-eyebrow" style={{ color: 'var(--accent-primary)' }}>

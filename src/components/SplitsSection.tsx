@@ -796,7 +796,10 @@ export function SplitsSection({
   return (
     <div className="space-y-4">
       {/* Compact Header + Action Bar + 3-Category Segmented Control */}
-      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-4 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-3">
+      <div
+        data-tour="splits-actions"
+        className="rounded-3xl bg-white dark:bg-[#161B26] p-4 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-3"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div>
             <p className="type-eyebrow" style={{ color: 'var(--accent-primary)' }}>

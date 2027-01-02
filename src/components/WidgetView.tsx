@@ -118,6 +118,7 @@ export function WidgetView({
             <button
               key={sz}
               type="button"
+              data-tour={`widget-size-${sz}`}
               onClick={() => {
                 playPopTick(settings.soundEffects);
                 setSlotSize(sz);
@@ -148,7 +149,10 @@ export function WidgetView({
 
       {/* WIDGET CARD — Matches User's Home Widget: Today's Spend, Max Allowed, Round Splits(1-1) + Add Expense */}
       {slotSize === '2x2' ? (
-        <div className="max-w-[300px] mx-auto rounded-3xl bg-[#161B26] text-white p-4 shadow-xl border border-white/10 space-y-3.5">
+        <div
+          data-tour="widget-card"
+          className="max-w-[300px] mx-auto rounded-3xl bg-[#161B26] text-white p-4 shadow-xl border border-white/10 space-y-3.5"
+        >
           <div className="flex items-center justify-between px-0.5">
             <div className="flex items-center gap-2">
               <img src="./icon-192.png" alt="LekkaChara" className="w-6 h-6 rounded-lg" />
@@ -217,7 +221,10 @@ export function WidgetView({
           </div>
         </div>
       ) : (
-        <div className="rounded-3xl bg-[#161B26] text-white p-3.5 shadow-xl border border-white/10 space-y-2.5">
+        <div
+          data-tour="widget-card"
+          className="rounded-3xl bg-[#161B26] text-white p-3.5 shadow-xl border border-white/10 space-y-2.5"
+        >
           <div className="flex items-center justify-between px-0.5">
             <div className="flex items-center gap-2">
               <img src="./icon-192.png" alt="LekkaChara" className="w-5 h-5 rounded-md" />

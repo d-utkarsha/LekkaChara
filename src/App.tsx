@@ -29,7 +29,7 @@ import { WidgetView } from './components/WidgetView';
 import { useExpenseStore } from './hooks/useExpenseStore';
 import { ACCENT_PRESETS, APP_NAME, APP_TAGLINE } from './lib/constants';
 import { toISODate, toYearMonth } from './lib/finance';
-import { showExpenseReminderNotification } from './lib/notifications';
+import { showExpenseReminderNotification, requestReminderPermission } from './lib/notifications';
 import { exportMonthlyStatementPdf, exportYearlyReportPdf } from './lib/pdfExport';
 import { syncPushSubscriptionToCloud } from './lib/webPush';
 import { playModalOpenChime, playPopTick } from './lib/sound';
@@ -927,21 +927,33 @@ export function App() {
 
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
 
-      <OnboardingGuideModal
-        open={guideOpen}
-        userName={store.settings.displayName && store.settings.displayName !== 'You' ? store.settings.displayName : null}
-        soundEnabled={store.settings.soundEffects}
-        onClose={() => {
-          setGuideOpen(false);
-          if (store.user?.id) {
-            try {
-              localStorage.setItem(`lekkachara_guide_seen_${store.user.id}`, '1');
-            } catch {
-              // ignore storage errors
+      {guideOpen && (
+        <OnboardingGuideModal
+          open={guideOpen}
+          userName={store.settings.displayName && store.settings.displayName !== 'You' ? store.settings.displayName : null}
+          soundEnabled={store.settings.soundEffects}
+          defaultDailyGoal={budgetConfig.targetDaily ?? Math.round(budgetConfig.budgetAmount / 30)}
+          currencySymbol={store.settings.currencySymbol}
+          onNavigateTab={(tab, opts) => {
+            setWidgetMode(Boolean(opts?.widget));
+            setActiveTab(tab);
+            if (tab === 'splits') {
+              void store.refreshSplits();
             }
-          }
-        }}
-      />
+          }}
+          onRequestNotifications={requestReminderPermission}
+          onClose={() => {
+            setGuideOpen(false);
+            if (store.user?.id) {
+              try {
+                localStorage.setItem(`lekkachara_guide_seen_${store.user.id}`, '1');
+              } catch {
+                // ignore storage errors
+              }
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
