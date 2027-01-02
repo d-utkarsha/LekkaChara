@@ -306,21 +306,35 @@ export function BudgetSection({
           </div>
 
           <div className="flex-1 w-full space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="type-eyebrow text-[#586377] dark:text-[#A6B1C4]">Amount Left</span>
-                <p
-                  className={`font-num text-2xl sm:text-3xl font-bold tabular-nums mt-0.5 ${
-                    stats.amountLeft < 0 ? 'text-rose-500' : 'text-[#141923] dark:text-white'
-                  }`}
-                >
-                  {formatINR(stats.amountLeft, hideAmounts, decimals, sym)}
-                </p>
+            <div className="flex items-start justify-between gap-2">
+              <div className="grid grid-cols-3 gap-2.5 flex-1">
+                <div>
+                  <span className="type-eyebrow text-[#586377] dark:text-[#A6B1C4] block">Left</span>
+                  <p
+                    className={`font-num text-lg sm:text-xl font-bold tabular-nums mt-0.5 ${
+                      stats.amountLeft < 0 ? 'text-rose-500' : 'text-[#141923] dark:text-white'
+                    }`}
+                  >
+                    {formatINR(stats.amountLeft, hideAmounts, decimals, sym)}
+                  </p>
+                </div>
+                <div>
+                  <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF] block">Spent</span>
+                  <p className="font-num text-lg sm:text-xl font-bold tabular-nums text-[#141923] dark:text-white mt-0.5">
+                    {formatINR(stats.trackedSpent, hideAmounts, decimals, sym)}
+                  </p>
+                </div>
+                <div>
+                  <span className="type-eyebrow text-[#A84D24] dark:text-[#FFB08A] block">Today</span>
+                  <p className="font-num text-lg sm:text-xl font-bold tabular-nums text-[#141923] dark:text-white mt-0.5">
+                    {formatINR(stats.todaySpent, hideAmounts, decimals, sym)}
+                  </p>
+                </div>
               </div>
 
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[#FFF5DF] dark:bg-[#382F1B] text-[#A66E12] dark:text-[#F5CC7A] text-xs font-semibold">
+              <div className="flex items-center gap-1 px-2.5 py-1 rounded-2xl bg-[#FFF5DF] dark:bg-[#382F1B] text-[#A66E12] dark:text-[#F5CC7A] text-xs font-semibold shrink-0">
                 <Flame className="w-3.5 h-3.5" />
-                <span className="font-num">{stats.streakDays}d streak</span>
+                <span className="font-num">{stats.streakDays}d</span>
               </div>
             </div>
 
@@ -452,37 +466,6 @@ export function BudgetSection({
         )}
       </div>
 
-      {/* Secondary Bento Row: Spent This Month & Today's Spend */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
-        <div className="rounded-3xl bg-[#EFEAFF]/80 dark:bg-[#241E38] p-4 sm:p-5 shadow-xs border border-[#D4C8FA]/60 dark:border-white/5 flex flex-col justify-between min-w-0">
-          <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
-            Spent This Month
-          </span>
-          <p className="font-num text-[clamp(1.1rem,4.2vw,1.5rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
-            {formatINR(stats.trackedSpent, hideAmounts, decimals, sym)}
-          </p>
-          <p className="text-xs text-[#563DA8]/85 dark:text-[#C5B6FF]/85 mt-1.5 truncate">
-            Extra: {formatINR(stats.extraSpent, hideAmounts, decimals, sym)}
-          </p>
-        </div>
-
-        <div className="rounded-3xl bg-[#FFEFE6]/85 dark:bg-[#2F211B] p-4 sm:p-5 shadow-xs border border-[#F7CBB2]/60 dark:border-white/5 flex flex-col justify-between min-w-0">
-          <span className="type-eyebrow text-[#A84D24] dark:text-[#FFB08A] whitespace-nowrap truncate block">
-            Today’s Spend
-          </span>
-          <p className="font-num text-[clamp(1.1rem,4.2vw,1.5rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
-            {formatINR(stats.todaySpent, hideAmounts, decimals, sym)}
-          </p>
-          <p className="text-xs text-[#A84D24]/90 dark:text-[#FFB08A]/90 font-medium mt-1.5 truncate">
-            {stats.amountLeft < 0
-              ? 'Over monthly budget'
-              : stats.todaySpent <= stats.todayDailyAllowance + 0.01
-              ? 'Within today’s allowance'
-              : 'Above today’s pace'}
-          </p>
-        </div>
-      </div>
-
       {/* Per-Category Monthly Caps (when configured in Settings) */}
       {categoryCapStats.length > 0 && (
         <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-3">
@@ -529,6 +512,8 @@ export function BudgetSection({
           yearMonth={selectedYM}
           budgetConfig={budgetConfig}
           ownerName={settings.displayName}
+          currencySymbol={sym}
+          soundEnabled={settings.soundEffects}
         />
       </div>
 

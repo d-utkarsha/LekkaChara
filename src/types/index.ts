@@ -83,6 +83,7 @@ export interface SplitGroup {
   members: SplitMember[];
   tagline?: string | null;
   shareCode?: string | null;
+  inviteSent?: boolean;
   budgetLimit?: number | null;
   tripStartDate?: string | null;
   tripEndDate?: string | null;

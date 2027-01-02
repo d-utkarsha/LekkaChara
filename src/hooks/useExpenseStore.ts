@@ -1531,6 +1531,7 @@ export function useExpenseStore() {
         ...group,
         members: normalizedInitMembers,
         shareCode,
+        inviteSent: Boolean(group.inviteSent),
         ownerUserId: user?.id ?? null,
         creatorName,
         id: crypto.randomUUID(),
@@ -1553,6 +1554,7 @@ export function useExpenseStore() {
             members: created.members,
             tagline: created.tagline ?? null,
             share_code: created.shareCode,
+            invite_sent: Boolean(created.inviteSent),
             budget_limit: created.budgetLimit ?? null,
             trip_start_date: created.tripStartDate ?? null,
             trip_end_date: created.tripEndDate ?? null,
@@ -1588,6 +1590,7 @@ export function useExpenseStore() {
             ...(patch.members !== undefined ? { members: patch.members } : {}),
             ...(patch.tagline !== undefined ? { tagline: patch.tagline } : {}),
             ...(patch.shareCode !== undefined ? { share_code: patch.shareCode } : {}),
+            ...(patch.inviteSent !== undefined ? { invite_sent: patch.inviteSent } : {}),
             ...(patch.budgetLimit !== undefined ? { budget_limit: patch.budgetLimit } : {}),
             ...(patch.tripStartDate !== undefined ? { trip_start_date: patch.tripStartDate } : {}),
             ...(patch.tripEndDate !== undefined ? { trip_end_date: patch.tripEndDate } : {}),
@@ -1596,7 +1599,9 @@ export function useExpenseStore() {
         },
         user
       );
-      if (previous) {
+      const isInviteOnlyPatch =
+        Object.keys(patch).every((k) => k === 'shareCode' || k === 'inviteSent');
+      if (previous && !isInviteOnlyPatch) {
         pushUndo(`Updated "${previous.name}"`, async () => {
           setSnapshot((prev) => ({
             ...prev,

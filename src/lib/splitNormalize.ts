@@ -11,6 +11,7 @@ export interface RawSplitGroupRow {
   members?: Array<{ id: string; name: string; isSelf: boolean; emoji?: string }> | null;
   tagline?: string | null;
   share_code?: string | null;
+  invite_sent?: boolean | null;
   budget_limit?: number | string | null;
   trip_start_date?: string | null;
   trip_end_date?: string | null;
@@ -131,6 +132,7 @@ export function normalizeSplitGroups(
       members: normalizedMembers,
       tagline: g.tagline ?? null,
       shareCode: g.share_code ?? null,
+      inviteSent: Boolean(g.invite_sent),
       budgetLimit: g.budget_limit ? Number(g.budget_limit) : null,
       tripStartDate: g.trip_start_date ?? null,
       tripEndDate: g.trip_end_date ?? null,
@@ -185,4 +187,15 @@ export function getGroupJoinStats(group: Pick<SplitGroup, 'members'>): {
     otherJoined,
     allJoined: totalMembers > 0 && joinedCount >= totalMembers,
   };
+}
+
+export type InviteBadgeState = 'accepted' | 'invited' | 'idle';
+
+export function getGroupInviteState(
+  group: Pick<SplitGroup, 'members' | 'inviteSent'>
+): InviteBadgeState {
+  const { otherJoined } = getGroupJoinStats(group);
+  if (otherJoined) return 'accepted';
+  if (group.inviteSent) return 'invited';
+  return 'idle';
 }

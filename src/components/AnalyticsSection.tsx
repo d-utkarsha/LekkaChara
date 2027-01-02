@@ -6,7 +6,6 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
-  Legend,
   Pie,
   PieChart,
   ReferenceLine,
@@ -19,7 +18,6 @@ import { FileSpreadsheet, Upload } from 'lucide-react';
 import { MONTH_NAMES, PASTEL_STYLES } from '../lib/constants';
 import { formatINR, getDaysInMonth, parseYearMonth } from '../lib/finance';
 import { importWorkbookOrCsv } from '../lib/parsers';
-import { playPopTick } from '../lib/sound';
 import type { AppSettings, Category, Expense, MonthlyBudget } from '../types';
 import { ExportBar } from './ExportBar';
 import { MonthYearPicker } from './MonthYearPicker';
@@ -50,15 +48,6 @@ export function AnalyticsSection({
   const decimals = settings.showDecimals ? 2 : 0;
   const hideAmounts = settings.hideAmounts;
   const curSymbol = settings.currencySymbol ?? '₹';
-
-  const availableYears = useMemo(() => {
-    const set = new Set<number>([2026, 2027, activeYear]);
-    for (const e of expenses) {
-      const y = Number(e.expenseDate.slice(0, 4));
-      if (y) set.add(y);
-    }
-    return Array.from(set).sort((a, b) => b - a);
-  }, [expenses, activeYear]);
 
   const yearExpenses = useMemo(
     () => expenses.filter((e) => e.expenseDate.startsWith(String(activeYear))),
@@ -115,26 +104,6 @@ export function AnalyticsSection({
       100
   ) / 100;
 
-  const fullYearDailyData = useMemo(() => {
-    const byDate = new Map<string, number>();
-    for (const e of yearExpenses) {
-      if (e.isExtra) continue;
-      byDate.set(e.expenseDate, (byDate.get(e.expenseDate) || 0) + e.amount);
-    }
-    const points: { label: string; amount: number }[] = [];
-    for (let m = 0; m < 12; m++) {
-      const days = getDaysInMonth(activeYear, m);
-      for (let d = 1; d <= days; d++) {
-        const key = `${activeYear}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        points.push({
-          label: `${MONTH_NAMES[m].slice(0, 3)} ${d}`,
-          amount: Math.round((byDate.get(key) || 0) * 100) / 100,
-        });
-      }
-    }
-    return points;
-  }, [yearExpenses, activeYear]);
-
   const categoryData = useMemo(() => {
     const monthSlice = yearExpenses.filter((e) => e.expenseDate.startsWith(selectedYM));
     const source = monthSlice.length > 0 ? monthSlice : yearExpenses;
@@ -189,28 +158,7 @@ export function AnalyticsSection({
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <MonthYearPicker value={selectedYM} onChange={onChangeYM} expenses={expenses} />
-            <div className="flex items-center gap-1 bg-white/90 dark:bg-[#1F2636] p-1 rounded-2xl border border-black/5 dark:border-white/10">
-              {availableYears.map((y) => (
-                <button
-                  key={y}
-                  type="button"
-                  onClick={() => {
-                    playPopTick(settings.soundEffects);
-                    onChangeYM(`${y}-${selectedYM.slice(5, 7)}`);
-                  }}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-semibold tactile-press ${
-                    y === activeYear
-                      ? 'accent-btn shadow-xs'
-                      : 'text-[#647084] dark:text-[#9AA5B8]'
-                  }`}
-                >
-                  {y}
-                </button>
-              ))}
-            </div>
-          </div>
+          <MonthYearPicker value={selectedYM} onChange={onChangeYM} expenses={expenses} />
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -358,7 +306,6 @@ export function AnalyticsSection({
               <XAxis dataKey="month" tick={{ fontSize: 10 }} />
               <YAxis tick={{ fontSize: 10 }} width={46} />
               <Tooltip formatter={(val) => `${curSymbol}${Number(val).toLocaleString('en-IN')}`} />
-              <Legend wrapperStyle={{ fontSize: '12px' }} />
               <Bar dataKey="daily" stackId="a" name="Daily" fill="#6E9FE0" radius={[0, 0, 6, 6]} />
               <Bar dataKey="extra" stackId="a" name="Extra" fill="#9B89D9" radius={[6, 6, 0, 0]} />
             </BarChart>
@@ -366,82 +313,56 @@ export function AnalyticsSection({
         </div>
       </div>
 
-      {/* Charts 3 & 4 */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
-          <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white mb-3">
-            Category Breakdown ({label})
-          </h2>
-          {categoryData.length === 0 ? (
-            <p className="text-xs text-[#647084] py-12 text-center">No categorised expenses yet.</p>
-          ) : (
-            <div className="flex flex-col sm:flex-row items-center gap-4">
-              <div className="w-44 h-44 shrink-0">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={categoryData}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius={42}
-                      outerRadius={70}
-                      paddingAngle={3}
-                    >
-                      {categoryData.map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip formatter={(val) => `${curSymbol}${Number(val).toLocaleString('en-IN')}`} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="flex-1 w-full space-y-2">
-                {categoryData.slice(0, 6).map((c) => (
-                  <div key={c.name} className="space-y-1">
-                    <div className="flex justify-between text-xs">
-                      <span className="font-medium text-[#171C26] dark:text-white">
-                        {c.icon} {c.name}
-                      </span>
-                      <span className="tabular-nums text-[#647084] dark:text-[#9AA5B8]">
-                        {formatINR(c.value, hideAmounts, decimals, curSymbol)} ({c.pct}%)
-                      </span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-[#F0F2F7] dark:bg-[#1F2636] overflow-hidden">
-                      <div
-                        className="h-full rounded-full"
-                        style={{ width: `${c.pct}%`, backgroundColor: c.color }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
+      {/* Chart 3: Category Breakdown */}
+      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
+        <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white mb-3">
+          Category Breakdown ({label})
+        </h2>
+        {categoryData.length === 0 ? (
+          <p className="text-xs text-[#647084] py-12 text-center">No categorised expenses yet.</p>
+        ) : (
+          <div className="flex flex-col sm:flex-row items-center gap-5">
+            <div className="w-44 h-44 shrink-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={categoryData}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={42}
+                    outerRadius={70}
+                    paddingAngle={3}
+                  >
+                    {categoryData.map((entry) => (
+                      <Cell key={entry.name} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip formatter={(val) => `${curSymbol}${Number(val).toLocaleString('en-IN')}`} />
+                </PieChart>
+              </ResponsiveContainer>
             </div>
-          )}
-        </div>
-
-        <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5">
-          <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white mb-3">
-            Full-Year Daily Overview ({fullYearDailyData.length} days)
-          </h2>
-          <div className="h-48 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={fullYearDailyData}>
-                <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.12} />
-                <XAxis dataKey="label" tick={{ fontSize: 9 }} interval={29} />
-                <YAxis tick={{ fontSize: 10 }} width={40} />
-                <Tooltip formatter={(val) => [`${curSymbol}${Number(val).toLocaleString('en-IN')}`, 'Daily']} />
-                <Area
-                  type="monotone"
-                  dataKey="amount"
-                  stroke="#9B89D9"
-                  strokeWidth={1.75}
-                  fill="#9B89D9"
-                  fillOpacity={0.18}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+            <div className="flex-1 w-full space-y-2">
+              {categoryData.slice(0, 6).map((c) => (
+                <div key={c.name} className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="font-medium text-[#171C26] dark:text-white">
+                      {c.icon} {c.name}
+                    </span>
+                    <span className="tabular-nums text-[#647084] dark:text-[#9AA5B8]">
+                      {formatINR(c.value, hideAmounts, decimals, curSymbol)} ({c.pct}%)
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[#F0F2F7] dark:bg-[#1F2636] overflow-hidden">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${c.pct}%`, backgroundColor: c.color }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   getDisplayWorkspaceTitle,
+  getGroupInviteState,
   getGroupJoinStats,
   normalizeSplitGroups,
   type RawSplitAccessRow,
@@ -106,5 +107,16 @@ describe('splitNormalize helpers', () => {
       otherJoined: true,
       allJoined: false,
     });
+  });
+
+  it('distinguishes idle, invited, and accepted invite badge states cleanly', () => {
+    const idleGroup = normalizeSplitGroups([DIRECT_ROW], [], CREATOR_ID)[0];
+    expect(getGroupInviteState(idleGroup)).toBe('idle');
+
+    const invitedGroup = normalizeSplitGroups([{ ...DIRECT_ROW, invite_sent: true }], [], CREATOR_ID)[0];
+    expect(getGroupInviteState(invitedGroup)).toBe('invited');
+
+    const acceptedGroup = normalizeSplitGroups([{ ...DIRECT_ROW, invite_sent: true }], ACCESS_ROWS, CREATOR_ID)[0];
+    expect(getGroupInviteState(acceptedGroup)).toBe('accepted');
   });
 });

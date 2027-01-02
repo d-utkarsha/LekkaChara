@@ -48,7 +48,7 @@ import {
 import { exportSplitGroupToExcel } from '../lib/parsers';
 import { exportSplitReportPdf } from '../lib/pdfExport';
 import { playModalOpenChime, playPopTick } from '../lib/sound';
-import { getDisplayWorkspaceTitle, getGroupJoinStats } from '../lib/splitNormalize';
+import { getDisplayWorkspaceTitle, getGroupInviteState, getGroupJoinStats } from '../lib/splitNormalize';
 import type {
   AppSettings,
   Category,
@@ -662,6 +662,9 @@ export function SplitsSection({
     await navigator.clipboard.writeText(
       `Join "${activeGroup.name}" on LekkaChara!\nInvite Link: ${link}\nInvite Code: ${code}`
     );
+    if (!activeGroup.inviteSent) {
+      await onUpdateGroup(activeGroup.id, { shareCode: code, inviteSent: true });
+    }
     setCopiedInvite(true);
     setTimeout(() => setCopiedInvite(false), 2500);
   };
@@ -788,6 +791,7 @@ export function SplitsSection({
   const activeIsOwner = activeGroup ? isGroupCreator(activeGroup) : false;
   const activeDisplayTitle = activeGroup ? displayWorkspaceTitle(activeGroup) : '';
   const activeJoinStats = activeGroup ? getGroupJoinStats(activeGroup) : null;
+  const activeInviteState = activeGroup ? getGroupInviteState(activeGroup) : 'idle';
 
   return (
     <div className="space-y-4">
@@ -879,6 +883,7 @@ export function SplitsSection({
             {categoryGroups.map((g) => {
               const isActive = activeGroup?.id === g.id;
               const stats = getGroupJoinStats(g);
+              const invState = getGroupInviteState(g);
               return (
                 <button
                   key={g.id}
@@ -903,22 +908,32 @@ export function SplitsSection({
                   {isSignedIn && (
                     <span
                       className={`inline-flex items-center gap-1 text-[10px] font-semibold shrink-0 ${
-                        stats.otherJoined
+                        invState === 'accepted'
                           ? 'text-[#2D755C] dark:text-[#84D1B5]'
-                          : 'text-[#A66E12] dark:text-[#F5CC7A]'
+                          : invState === 'invited'
+                          ? 'text-[#A66E12] dark:text-[#F5CC7A]'
+                          : ''
                       }`}
+                      style={invState === 'idle' ? { color: 'var(--accent-primary)' } : undefined}
                       title={
-                        g.isDirectPerson
-                          ? stats.otherJoined
+                        invState === 'accepted'
+                          ? g.isDirectPerson
                             ? 'Joined'
-                            : 'Waiting for join'
-                          : `${stats.joinedCount}/${stats.totalMembers} joined`
+                            : `${stats.joinedCount}/${stats.totalMembers} joined`
+                          : invState === 'invited'
+                          ? 'Invite sent — waiting for accept'
+                          : 'Private split (invite not sent yet)'
                       }
                     >
                       <span
                         className={`w-2 h-2 rounded-full ${
-                          stats.otherJoined ? 'bg-[#34A877]' : 'bg-[#E5A93C]'
+                          invState === 'accepted'
+                            ? 'bg-[#34A877]'
+                            : invState === 'invited'
+                            ? 'bg-[#E5A93C]'
+                            : ''
                         }`}
+                        style={invState === 'idle' ? { backgroundColor: 'var(--accent-primary)' } : undefined}
                       />
                       {!g.isDirectPerson && (
                         <span>
@@ -1011,28 +1026,41 @@ export function SplitsSection({
                     {activeGroup.shareCode && (
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 ${
-                          isSignedIn && activeJoinStats && (activeJoinStats.allJoined || activeJoinStats.otherJoined)
+                          isSignedIn && activeInviteState === 'accepted'
                             ? 'bg-[#E6F4EE] text-[#2D755C] dark:bg-[#1E332B] dark:text-[#84D1B5]'
-                            : 'bg-[#FFF5DF] text-[#A66E12] dark:bg-[#382F1B] dark:text-[#F5CC7A]'
+                            : isSignedIn && activeInviteState === 'invited'
+                            ? 'bg-[#FFF5DF] text-[#A66E12] dark:bg-[#382F1B] dark:text-[#F5CC7A]'
+                            : 'accent-soft-pill'
                         }`}
                         title={
-                          activeGroup.groupType === 'person'
-                            ? activeJoinStats?.otherJoined
-                              ? 'Invite accepted'
-                              : 'Waiting for peer to accept invite'
-                            : `${activeJoinStats?.joinedCount ?? 1} of ${activeJoinStats?.totalMembers ?? 1} joined`
+                          activeInviteState === 'accepted'
+                            ? 'Invite accepted'
+                            : activeInviteState === 'invited'
+                            ? 'Invite sent — waiting for peer to accept'
+                            : 'Tap Invite to share this code'
                         }
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            isSignedIn && activeJoinStats && (activeJoinStats.allJoined || activeJoinStats.otherJoined)
+                            isSignedIn && activeInviteState === 'accepted'
                               ? 'bg-[#34A877]'
-                              : 'bg-[#E5A93C]'
+                              : isSignedIn && activeInviteState === 'invited'
+                              ? 'bg-[#E5A93C]'
+                              : ''
                           }`}
+                          style={
+                            !isSignedIn || activeInviteState === 'idle'
+                              ? { backgroundColor: 'var(--accent-primary)' }
+                              : undefined
+                          }
                         />
                         Code: {activeGroup.shareCode}
-                        {isSignedIn && activeJoinStats && !activeGroup.isDirectPerson
+                        {isSignedIn && activeInviteState === 'accepted' && !activeGroup.isDirectPerson && activeJoinStats
                           ? ` · ${activeJoinStats.joinedCount}/${activeJoinStats.totalMembers}`
+                          : isSignedIn && activeInviteState === 'accepted'
+                          ? ' · Joined'
+                          : isSignedIn && activeInviteState === 'invited'
+                          ? ' · Invited'
                           : ''}
                       </span>
                     )}
@@ -1111,6 +1139,11 @@ export function SplitsSection({
             <div className="flex flex-wrap items-center gap-1.5">
               {activeGroup.members.map((m) => {
                 const isJoined = Boolean(m.joined || m.isSelf || m.isHost);
+                const memberState: 'accepted' | 'invited' | 'idle' = isJoined
+                  ? 'accepted'
+                  : activeGroup.inviteSent
+                  ? 'invited'
+                  : 'idle';
                 const label = m.isSelf
                   ? m.originalName && m.originalName.toLowerCase() !== 'you'
                     ? `You (${m.originalName})`
@@ -1120,28 +1153,34 @@ export function SplitsSection({
                   <span
                     key={m.id}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                      isJoined
+                      memberState === 'accepted'
                         ? 'bg-white/90 dark:bg-[#1F2636] text-[#141923] dark:text-white'
-                        : 'bg-white/55 dark:bg-[#1F2636]/55 text-[#647084] dark:text-[#9AA5B8]'
+                        : 'bg-white/60 dark:bg-[#1F2636]/60 text-[#586377] dark:text-[#A6B1C4]'
                     }`}
                   >
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
-                        isJoined ? 'bg-[#34A877]' : 'bg-[#E5A93C]'
+                        memberState === 'accepted'
+                          ? 'bg-[#34A877]'
+                          : memberState === 'invited'
+                          ? 'bg-[#E5A93C]'
+                          : ''
                       }`}
+                      style={
+                        memberState === 'idle'
+                          ? { backgroundColor: 'var(--accent-primary)' }
+                          : undefined
+                      }
                     />
                     <span>{m.emoji ?? '🧑'}</span>
                     <span>{label}</span>
                     {m.isHost && <span className="text-[10px] opacity-75">· Host</span>}
-                    <span
-                      className={`text-[10px] ${
-                        isJoined
-                          ? 'text-[#2D755C] dark:text-[#84D1B5]'
-                          : 'text-[#A66E12] dark:text-[#F5CC7A]'
-                      }`}
-                    >
-                      {isJoined ? 'Joined' : 'Invited'}
-                    </span>
+                    {memberState === 'accepted' && !m.isHost && (
+                      <span className="text-[10px] text-[#2D755C] dark:text-[#84D1B5]">Joined</span>
+                    )}
+                    {memberState === 'invited' && (
+                      <span className="text-[10px] text-[#A66E12] dark:text-[#F5CC7A]">Invited</span>
+                    )}
                   </span>
                 );
               })}

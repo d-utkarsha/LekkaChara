@@ -166,10 +166,10 @@ export function ExpensesSection({
   };
 
   return (
-    <div className="space-y-5 animate-card-in">
+    <div className="space-y-4 animate-card-in">
       {/* Top Month Hero Card */}
-      <div className="rounded-3xl pastel-hero-light p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+      <div className="rounded-3xl pastel-hero-light p-4 sm:p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
             <p className="type-eyebrow" style={{ color: 'var(--accent-primary)' }}>
               Monthly Spend
@@ -298,20 +298,20 @@ export function ExpensesSection({
           </div>
         </button>
 
-        <div className="flex flex-wrap items-center gap-2.5 mt-4">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 mt-3.5">
           <button
             type="button"
             onClick={() => onOpenAdd()}
-            className="flex-1 sm:flex-none py-2.5 px-5 rounded-2xl accent-btn text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs tactile-press"
+            className="py-2.5 px-4 rounded-2xl accent-btn text-xs font-semibold flex items-center justify-center gap-1.5 shadow-xs tactile-press"
           >
             <Plus className="w-4 h-4" /> Add Expense
           </button>
           <button
             type="button"
             onClick={() => onOpenAdd({ paymentMethod: settings.defaultPaymentMethod })}
-            className="py-2.5 px-4 rounded-2xl btn-soft text-xs font-semibold flex items-center gap-1.5 tactile-press"
+            className="py-2.5 px-4 rounded-2xl btn-soft text-xs font-semibold flex items-center justify-center gap-1.5 tactile-press"
           >
-            <ClipboardPaste className="w-3.5 h-3.5" /> BHIM / UPI Quick Fill
+            <ClipboardPaste className="w-3.5 h-3.5" /> BHIM Quick Fill
           </button>
         </div>
       </div>
