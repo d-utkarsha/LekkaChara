@@ -1026,9 +1026,9 @@ export function SplitsSection({
                     {activeGroup.shareCode && (
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 ${
-                          isSignedIn && activeInviteState === 'accepted'
+                          activeInviteState === 'accepted'
                             ? 'bg-[#E6F4EE] text-[#2D755C] dark:bg-[#1E332B] dark:text-[#84D1B5]'
-                            : isSignedIn && activeInviteState === 'invited'
+                            : activeInviteState === 'invited'
                             ? 'bg-[#FFF5DF] text-[#A66E12] dark:bg-[#382F1B] dark:text-[#F5CC7A]'
                             : 'accent-soft-pill'
                         }`}
@@ -1042,24 +1042,24 @@ export function SplitsSection({
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            isSignedIn && activeInviteState === 'accepted'
+                            activeInviteState === 'accepted'
                               ? 'bg-[#34A877]'
-                              : isSignedIn && activeInviteState === 'invited'
+                              : activeInviteState === 'invited'
                               ? 'bg-[#E5A93C]'
                               : ''
                           }`}
                           style={
-                            !isSignedIn || activeInviteState === 'idle'
+                            activeInviteState === 'idle'
                               ? { backgroundColor: 'var(--accent-primary)' }
                               : undefined
                           }
                         />
                         Code: {activeGroup.shareCode}
-                        {isSignedIn && activeInviteState === 'accepted' && !activeGroup.isDirectPerson && activeJoinStats
+                        {activeInviteState === 'accepted' && !activeGroup.isDirectPerson && activeJoinStats
                           ? ` · ${activeJoinStats.joinedCount}/${activeJoinStats.totalMembers}`
-                          : isSignedIn && activeInviteState === 'accepted'
+                          : activeInviteState === 'accepted'
                           ? ' · Joined'
-                          : isSignedIn && activeInviteState === 'invited'
+                          : activeInviteState === 'invited'
                           ? ' · Invited'
                           : ''}
                       </span>

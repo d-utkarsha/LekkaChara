@@ -270,8 +270,8 @@ export function WidgetView({
                 <Users className="w-3 h-3 shrink-0" />
                 <span className="truncate">1-on-1</span>
               </span>
-              <p className="text-[10px] font-bold text-[#141923] dark:text-white mt-2 truncate">
-                Open Splits ↗
+              <p className="text-[10px] font-bold text-[#141923] dark:text-white mt-2 truncate w-full">
+                Splits ↗
               </p>
             </button>
 
@@ -306,6 +306,50 @@ export function WidgetView({
               Reset Key
             </button>
           )}
+        </div>
+
+        {/* Always-available App Icon & Touch Links */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
+            <span className="text-[11px] font-semibold text-[#141923] dark:text-white truncate">
+              App Icon PNG (for KWGT Image)
+            </span>
+            <a
+              href="./icon-192.png"
+              download="LekkaChara-icon.png"
+              className="px-2.5 py-1 rounded-xl accent-soft-pill text-[11px] font-semibold flex items-center gap-1 shrink-0 tactile-press"
+            >
+              <Download className="w-3 h-3" /> Save PNG
+            </a>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
+            <span className="text-[11px] font-semibold text-[#141923] dark:text-white truncate">
+              Splits 1-on-1 Touch Link (?tab=splits&amp;kind=person)
+            </span>
+            <button
+              type="button"
+              onClick={() => void copyItem('splits1on1', splits1on1Url)}
+              className="px-2.5 py-1 rounded-xl accent-soft-pill text-[11px] font-semibold flex items-center gap-1 shrink-0 tactile-press"
+            >
+              {copiedKey === 'splits1on1' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              {copiedKey === 'splits1on1' ? 'Copied!' : 'Copy'}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
+            <span className="text-[11px] font-semibold text-[#141923] dark:text-white truncate">
+              Add Expense Touch Link (?add=1)
+            </span>
+            <button
+              type="button"
+              onClick={() => void copyItem('addLink', addExpenseUrl)}
+              className="px-2.5 py-1 rounded-xl accent-btn text-[11px] font-semibold flex items-center gap-1 shrink-0 tactile-press"
+            >
+              {copiedKey === 'addLink' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              {copiedKey === 'addLink' ? 'Copied!' : 'Copy'}
+            </button>
+          </div>
         </div>
 
         {!isSignedIn ? (
@@ -345,47 +389,6 @@ export function WidgetView({
               >
                 {copiedKey === 'feedUrl' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                 {copiedKey === 'feedUrl' ? 'Copied!' : 'Copy'}
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
-              <span className="text-[11px] font-semibold text-[#141923] dark:text-white truncate">
-                Splits 1-on-1 Touch Link (?tab=splits&amp;kind=person)
-              </span>
-              <button
-                type="button"
-                onClick={() => void copyItem('splits1on1', splits1on1Url)}
-                className="px-2.5 py-1 rounded-xl accent-soft-pill text-[11px] font-semibold flex items-center gap-1 shrink-0 tactile-press"
-              >
-                {copiedKey === 'splits1on1' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                {copiedKey === 'splits1on1' ? 'Copied!' : 'Copy'}
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
-              <span className="text-[11px] font-semibold text-[#141923] dark:text-white truncate">
-                App Icon PNG (for KWGT Image)
-              </span>
-              <a
-                href="./icon-192.png"
-                download="LekkaChara-icon.png"
-                className="px-2.5 py-1 rounded-xl accent-soft-pill text-[11px] font-semibold flex items-center gap-1 shrink-0 tactile-press"
-              >
-                <Download className="w-3 h-3" /> Save PNG
-              </a>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#F5F7FC] dark:bg-[#1F2636]">
-              <span className="text-[11px] font-semibold text-[#141923] dark:text-white truncate">
-                Add Expense Touch Link (?add=1)
-              </span>
-              <button
-                type="button"
-                onClick={() => void copyItem('addLink', addExpenseUrl)}
-                className="px-2.5 py-1 rounded-xl accent-btn text-[11px] font-semibold flex items-center gap-1 shrink-0 tactile-press"
-              >
-                {copiedKey === 'addLink' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                {copiedKey === 'addLink' ? 'Copied!' : 'Copy'}
               </button>
             </div>
 
