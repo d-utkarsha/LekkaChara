@@ -28,8 +28,11 @@ export async function showExpenseReminderNotification(
     return false;
   }
 
+  const safeTitle = title && title.trim() && title.trim() !== 'undefined' ? title.trim() : 'LekkaChara — Daily Expense Reminder';
+  const safeBody = body && body.trim() && body.trim() !== 'undefined' ? body.trim() : "Did you miss logging any expense today?";
+
   const options: NotificationOptions & { vibrate?: number[] } = {
-    body,
+    body: safeBody,
     icon: './icon-192.png',
     badge: './icon-192.png',
     tag: 'lekkachara-daily-reminder',
@@ -40,15 +43,15 @@ export async function showExpenseReminderNotification(
     if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) {
-        await reg.showNotification(title, options);
+        await reg.showNotification(safeTitle, options);
         return true;
       }
     }
-    new Notification(title, options);
+    new Notification(safeTitle, options);
     return true;
   } catch {
     try {
-      new Notification(title, options);
+      new Notification(safeTitle, options);
       return true;
     } catch {
       return false;

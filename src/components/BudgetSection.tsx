@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Edit3, Flame, Plus, Repeat, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
+import { Edit3, FileSpreadsheet, FileText, Flame, Plus, Repeat, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
 import { PASTEL_STYLES, PAYMENT_METHODS } from '../lib/constants';
 import {
   computeMonthBudgetStats,
@@ -8,6 +8,8 @@ import {
   syncBudgetFromDaily,
   syncDailyFromBudget,
 } from '../lib/finance';
+import { exportToExcelWorkbook } from '../lib/parsers';
+import { exportMonthlyStatementPdf } from '../lib/pdfExport';
 import { playPopTick } from '../lib/sound';
 import type {
   AppSettings,
@@ -17,7 +19,6 @@ import type {
   PaymentMethod,
   RecurringExpense,
 } from '../types';
-import { ExportBar } from './ExportBar';
 import { MonthYearPicker } from './MonthYearPicker';
 
 interface BudgetSectionProps {
@@ -208,33 +209,91 @@ export function BudgetSection({
   };
 
   return (
-    <div className="space-y-5 animate-card-in">
-      {/* TOP HIGHLIGHTED HERO STRIP: Max Allowed/Day & Daily Average */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="rounded-3xl bg-gradient-to-br from-[#E6F4EE] via-[#EFF9F5] to-[#E8F2FF] dark:from-[#182E26] dark:via-[#192829] dark:to-[#1A2538] p-5 sm:p-6 shadow-sm border-2 border-[#5EA38C]/35 dark:border-[#84D1B5]/25 flex flex-col justify-between min-w-0 tactile-press">
-          <div className="flex items-center justify-between gap-2">
-            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] truncate">
-              Max Allowed / Day
-            </span>
-            <Sparkles className="w-4 h-4 text-[#5EA38C] shrink-0" />
+    <div className="space-y-4 animate-card-in">
+      {/* Unified Monthly Spend (Moved from Expenses) + Mutual Budget Card (Zero Duplication) */}
+      <div className="rounded-3xl pastel-hero-light p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="type-eyebrow" style={{ color: 'var(--accent-primary)' }}>
+              Monthly Spend &amp; Budget
+            </p>
+            <h2 className="type-hero text-2xl sm:text-3xl font-bold text-[#141923] dark:text-white mt-0.5">
+              {label}
+            </h2>
           </div>
-          <p className="font-num text-[clamp(1.65rem,5vw,2.25rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2.5">
-            {formatINR(stats.maxAllowedPerDay, hideAmounts, decimals, sym)}
-          </p>
-          <p className="text-xs font-medium text-[#256750]/90 dark:text-[#84D1B5]/90 mt-2">
-            Start-of-day:{' '}
-            <strong className="font-num">
-              {formatINR(stats.todayDailyAllowance, hideAmounts, decimals, sym)}
-            </strong>{' '}
-            • Goal:{' '}
-            <strong className="font-num">
-              {formatINR(stats.targetDaily, hideAmounts, decimals, sym)}/d
-            </strong>{' '}
-            • {stats.daysRemaining}d left
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <MonthYearPicker value={selectedYM} onChange={onChangeYM} expenses={expenses} />
+            <button
+              type="button"
+              onClick={() => {
+                playPopTick(settings.soundEffects);
+                exportMonthlyStatementPdf(expenses, selectedYM, budgetConfig, settings.displayName, sym);
+              }}
+              className="px-2.5 py-2 rounded-2xl btn-soft text-xs font-semibold flex items-center gap-1 tactile-press"
+              title="Download Monthly PDF"
+            >
+              <FileText className="w-3.5 h-3.5" /> PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playPopTick(settings.soundEffects);
+                exportToExcelWorkbook(expenses, year, monthIndex0 + 1);
+              }}
+              className="px-2.5 py-2 rounded-2xl btn-soft text-xs font-semibold flex items-center gap-1 tactile-press"
+              title="Download Excel Statement"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" /> Excel
+            </button>
+          </div>
         </div>
 
-        <div className="rounded-3xl bg-gradient-to-br from-[#E8F2FF] via-[#F2F6FF] to-[#EFEAFF] dark:from-[#1A263A] dark:via-[#1D243A] dark:to-[#241E38] p-5 sm:p-6 shadow-sm border-2 border-[#6E9FE0]/35 dark:border-[#8FC0FF]/25 flex flex-col justify-between min-w-0 tactile-press">
+        {/* Moved from Expenses: Daily | Extra | Grand Total */}
+        <div className="grid grid-cols-3 gap-2.5">
+          <div className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/85 p-3 sm:p-3.5 border border-[#BCE2D2]/60 dark:border-transparent flex flex-col justify-between min-w-0">
+            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate block">
+              Daily
+            </span>
+            <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
+              {formatINR(stats.regularSpent, hideAmounts, decimals, sym)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#EFEAFF]/95 dark:bg-[#2B2542]/85 p-3 sm:p-3.5 border border-[#D4C8FA]/60 dark:border-transparent flex flex-col justify-between min-w-0">
+            <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
+              Extra
+            </span>
+            <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
+              {formatINR(stats.extraSpent, hideAmounts, decimals, sym)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/85 p-3 sm:p-3.5 border border-[#C3DCFC]/60 dark:border-transparent flex flex-col justify-between min-w-0">
+            <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate block">
+              Total
+            </span>
+            <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
+              {formatINR(stats.grandSpent, hideAmounts, decimals, sym)}
+            </p>
+          </div>
+        </div>
+
+        {/* Highlighted Max Allowed / Day & Actual Daily Average */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="rounded-2xl bg-gradient-to-br from-[#E6F4EE] via-[#EFF9F5] to-[#E8F2FF] dark:from-[#182E26] dark:via-[#192829] dark:to-[#1A2538] p-4 border border-[#5EA38C]/35 dark:border-[#84D1B5]/25 flex flex-col justify-between min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] truncate">
+                Max Allowed / Day
+              </span>
+              <Sparkles className="w-4 h-4 text-[#5EA38C] shrink-0" />
+            </div>
+            <p className="font-num text-[clamp(1.45rem,4.5vw,1.9rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
+              {formatINR(stats.maxAllowedPerDay, hideAmounts, decimals, sym)}
+            </p>
+            <p className="text-xs font-medium text-[#256750]/90 dark:text-[#84D1B5]/90 mt-1.5">
+              Start-of-day: <strong className="font-num">{formatINR(stats.todayDailyAllowance, hideAmounts, decimals, sym)}</strong> • {stats.daysRemaining}d left
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-gradient-to-br from-[#E8F2FF] via-[#F2F6FF] to-[#EFEAFF] dark:from-[#1A263A] dark:via-[#1D243A] dark:to-[#241E38] p-4 border border-[#6E9FE0]/35 dark:border-[#8FC0FF]/25 flex flex-col justify-between min-w-0">
             <div className="flex items-center justify-between gap-2">
               <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] truncate">
                 Actual Daily Average
@@ -249,30 +308,17 @@ export function BudgetSection({
                 {stats.dailyAverage <= stats.targetDaily + 0.01 ? 'On Target' : 'Above Pace'}
               </span>
             </div>
-          <p className="font-num text-[clamp(1.65rem,5vw,2.25rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2.5">
-            {formatINR(stats.dailyAverage, hideAmounts, decimals, sym)}
-          </p>
-          <p className="text-xs font-medium text-[#25589E]/90 dark:text-[#8FC0FF]/90 mt-2">
-            Over {stats.daysElapsed} elapsed day{stats.daysElapsed === 1 ? '' : 's'} in {label}
-          </p>
-        </div>
-      </div>
-
-      {/* Mutual Budget Card + Ring */}
-      <div className="rounded-3xl pastel-hero-light p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-          <div>
-            <p className="type-eyebrow text-[#2E64AD] dark:text-[#8FC0FF]">
-              Mutual Monthly & Daily Budget
+            <p className="font-num text-[clamp(1.45rem,4.5vw,1.9rem)] font-bold tabular-nums leading-none whitespace-nowrap text-[#141923] dark:text-white mt-2">
+              {formatINR(stats.dailyAverage, hideAmounts, decimals, sym)}
             </p>
-            <h2 className="type-hero text-2xl sm:text-3xl font-bold text-[#141923] dark:text-white mt-0.5">
-              {label}
-            </h2>
+            <p className="text-xs font-medium text-[#25589E]/90 dark:text-[#8FC0FF]/90 mt-1.5">
+              Goal: <strong className="font-num">{formatINR(stats.targetDaily, hideAmounts, decimals, sym)}/d</strong> • {stats.daysElapsed}d elapsed
+            </p>
           </div>
-          <MonthYearPicker value={selectedYM} onChange={onChangeYM} expenses={expenses} />
         </div>
 
-        <div className="flex flex-col sm:flex-row items-center gap-5">
+        {/* Budget Progress Ring + Left / Tracked / Today */}
+        <div className="flex flex-col sm:flex-row items-center gap-5 pt-1">
           <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
             <svg className="w-32 h-32 -rotate-90" viewBox="0 0 112 112">
               <circle
@@ -501,21 +547,6 @@ export function BudgetSection({
           </div>
         </div>
       )}
-
-      {/* Export Bar */}
-      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
-        <p className="type-eyebrow text-[#586377] dark:text-[#A6B1C4] mb-3">
-          Export {label} Budget Statement
-        </p>
-        <ExportBar
-          expenses={expenses}
-          yearMonth={selectedYM}
-          budgetConfig={budgetConfig}
-          ownerName={settings.displayName}
-          currencySymbol={sym}
-          soundEnabled={settings.soundEffects}
-        />
-      </div>
 
       {/* Recurring Expenses */}
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">

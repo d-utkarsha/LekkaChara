@@ -147,7 +147,7 @@ export function AnalyticsSection({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Top Year & Month Picker + Summary */}
       <div className="rounded-3xl pastel-hero-light p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-5">

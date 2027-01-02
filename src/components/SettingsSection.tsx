@@ -1201,6 +1201,50 @@ export function SettingsSection({
           from Android MacroDroid/Shortcuts to pre-fill an entry in 1 tap.
         </p>
       </div>
+
+      {/* Designer Signature Footer */}
+      <div className="relative overflow-hidden rounded-3xl pastel-hero-light p-6 text-center border border-black/[0.06] dark:border-white/[0.08] shadow-xs">
+        <div
+          className="w-12 h-12 rounded-2xl mx-auto mb-3 flex items-center justify-center shadow-xs"
+          style={{ backgroundColor: 'var(--accent-soft)' }}
+        >
+          <svg
+            viewBox="0 0 48 48"
+            className="w-7 h-7"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M24 40C24 40 9 30.5 9 19.5C9 14.5 13 11 17.5 11C20.5 11 22.8 12.6 24 14.8C25.2 12.6 27.5 11 30.5 11C35 11 39 14.5 39 19.5C39 30.5 24 40 24 40Z"
+              fill="#E27D9E"
+            />
+            <path
+              d="M20.5 21H27.5M20.5 24.5H26.5M22.5 21C24.5 21 25.5 22.2 25.5 23.5C25.5 24.8 24.3 25.8 22.5 25.8L26.2 29.8"
+              stroke="#FFFFFF"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle cx="38" cy="10" r="2" fill="#E5A93C" />
+            <circle cx="11" cy="11" r="1.5" fill="var(--accent-primary)" />
+          </svg>
+        </div>
+
+        <p className="font-label text-[11px] uppercase tracking-[0.2em] text-[#586377] dark:text-[#A6B1C4] font-semibold">
+          Crafted with Love by
+        </p>
+        <p
+          className="font-serif-display text-2xl sm:text-3xl font-bold mt-1 tracking-tight"
+          style={{ color: 'var(--accent-primary)' }}
+        >
+          D Utkarsha
+        </p>
+        <div className="mt-2.5 flex items-center justify-center gap-2 text-xs text-[#586377] dark:text-[#9AA5B8]">
+          <span className="inline-block w-6 h-px bg-black/15 dark:bg-white/15" />
+          <span className="font-label font-medium">LekkaChara · Personal Finance Companion</span>
+          <span className="inline-block w-6 h-px bg-black/15 dark:bg-white/15" />
+        </div>
+      </div>
     </div>
   );
 }

@@ -540,8 +540,8 @@ export function App() {
           <div className="flex items-center gap-2 min-w-0">
             <img src="./icon-192.png" alt={APP_NAME} className="w-8 h-8 rounded-xl shadow-xs shrink-0" />
             <div className="min-w-0">
-              <span className="font-serif-display text-base font-bold block leading-tight">{APP_NAME}</span>
-              <span className="font-label text-xs text-[#586377] dark:text-[#A6B1C4] block leading-tight">
+              <span className="font-serif-display text-base font-bold block leading-tight truncate">{APP_NAME}</span>
+              <span className="font-label text-[11px] text-[#586377] dark:text-[#A6B1C4] block leading-tight whitespace-nowrap truncate">
                 Daily lekkha, effortless
               </span>
             </div>

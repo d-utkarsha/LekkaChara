@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lekkachara-pwa-v17';
+const CACHE_NAME = 'lekkachara-pwa-v18';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -53,14 +53,21 @@ self.addEventListener('push', (event) => {
   let payload = {};
   if (event.data) {
     try {
-      payload = event.data.json();
+      const parsed = event.data.json();
+      payload = parsed && typeof parsed === 'object' ? parsed : { body: String(parsed || '') };
     } catch {
       payload = { body: event.data.text() };
     }
   }
-  const title = payload.title || 'LekkaChara Daily Reminder';
+  const rawTitle = typeof payload.title === 'string' ? payload.title.trim() : '';
+  const rawBody = typeof payload.body === 'string' ? payload.body.trim() : '';
+  const title = rawTitle && rawTitle !== 'undefined' ? rawTitle : 'LekkaChara — Daily Expense Reminder';
+  const body =
+    rawBody && rawBody !== 'undefined'
+      ? rawBody
+      : "Did you add today's expenses? Tap to log quickly.";
   const options = {
-    body: payload.body || "Did you add today's expenses? Tap to log quickly.",
+    body,
     icon: new URL('./icon-192.png', base).href,
     badge: new URL('./icon-192.png', base).href,
     tag: payload.tag || 'lekkachara-daily-reminder',

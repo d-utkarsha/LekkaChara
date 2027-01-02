@@ -1,10 +1,8 @@
 import { useMemo, useState } from 'react';
 import {
   Calendar,
-  ChevronRight,
   ClipboardPaste,
   Edit3,
-  Gauge,
   Image as ImageIcon,
   LayoutGrid,
   Plus,
@@ -57,7 +55,7 @@ export function ExpensesSection({
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState<string>('All');
   const [typeFilter, setTypeFilter] = useState<'all' | 'daily' | 'extra'>('all');
-  const [showCalendar, setShowCalendar] = useState(true);
+  const [showCalendar, setShowCalendar] = useState(false);
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
 
@@ -94,15 +92,6 @@ export function ExpensesSection({
     }
     return map;
   }, [monthExpenses, budgetConfig.includeExtra]);
-
-  const regularTotal = useMemo(
-    () => monthExpenses.filter((e) => !e.isExtra).reduce((s, e) => s + e.amount, 0),
-    [monthExpenses]
-  );
-  const extraTotal = useMemo(
-    () => monthExpenses.filter((e) => e.isExtra).reduce((s, e) => s + e.amount, 0),
-    [monthExpenses]
-  );
 
   const dailyTarget = budgetStats.targetDaily;
 
@@ -167,12 +156,12 @@ export function ExpensesSection({
 
   return (
     <div className="space-y-4 animate-card-in">
-      {/* Top Month Hero Card */}
-      <div className="rounded-3xl pastel-hero-light p-4 sm:p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+      {/* Bold Minimalist Hero: Today's Spend | Max Allowed | Daily Avg */}
+      <div className="rounded-3xl pastel-hero-light p-4 sm:p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08] space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div>
             <p className="type-eyebrow" style={{ color: 'var(--accent-primary)' }}>
-              Monthly Spend
+              Daily Ledger
             </p>
             <h2 className="type-hero text-2xl sm:text-3xl font-bold text-[#141923] dark:text-white mt-0.5">
               {label}
@@ -213,92 +202,63 @@ export function ExpensesSection({
                   ? 'accent-soft-pill'
                   : 'bg-white/90 dark:bg-[#1F2636] text-[#586377]'
               }`}
-              title="Toggle Calendar Heatmap"
+              title={showCalendar ? 'Hide Calendar Heatmap' : 'Show Calendar Heatmap'}
+              aria-label="Toggle Calendar Heatmap"
             >
               <Calendar className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
-          <div className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/85 p-3 sm:p-3.5 border border-[#BCE2D2]/60 dark:border-transparent flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate block">
-              Daily
+        {/* Clean 3-Card Strip: Today's Spend | Max Allowed | Daily Avg */}
+        <div className="grid grid-cols-3 gap-2.5">
+          <div className="rounded-2xl bg-[#FFEFE6]/95 dark:bg-[#2F211B]/90 p-3 sm:p-3.5 border border-[#F7CBB2]/50 dark:border-transparent flex flex-col justify-between min-w-0">
+            <span className="type-eyebrow text-[#A84D24] dark:text-[#FFB08A] whitespace-nowrap truncate block">
+              Today’s Spend
             </span>
-            <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
-              {formatINR(regularTotal, hideAmounts, decimals, sym)}
+            <p className="font-num text-[clamp(0.95rem,3.6vw,1.3rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
+              {formatINR(budgetStats.todaySpent, hideAmounts, decimals, sym)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#EFEAFF]/95 dark:bg-[#2B2542]/85 p-3 sm:p-3.5 border border-[#D4C8FA]/60 dark:border-transparent flex flex-col justify-between min-w-0">
-            <span className="type-eyebrow text-[#563DA8] dark:text-[#C5B6FF] whitespace-nowrap truncate block">
-              Extra
+
+          <button
+            type="button"
+            onClick={() => {
+              playPopTick(settings.soundEffects);
+              onJumpToBudget();
+            }}
+            className="rounded-2xl bg-[#E6F4EE]/95 dark:bg-[#1E332B]/90 p-3 sm:p-3.5 border border-[#BCE2D2]/50 dark:border-transparent flex flex-col justify-between min-w-0 text-left hover:opacity-90 tactile-press"
+            title="Open Budget details"
+          >
+            <span className="type-eyebrow text-[#256750] dark:text-[#84D1B5] whitespace-nowrap truncate block w-full">
+              Max Allowed
             </span>
-            <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
-              {formatINR(extraTotal, hideAmounts, decimals, sym)}
-            </p>
-          </div>
-          <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/85 p-3 sm:p-3.5 border border-[#C3DCFC]/60 dark:border-transparent flex flex-col justify-between min-w-0">
+            <div className="mt-2 w-full">
+              <p className="font-num text-[clamp(0.95rem,3.6vw,1.3rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white">
+                {formatINR(budgetStats.maxAllowedPerDay, hideAmounts, decimals, sym)}
+              </p>
+              <span className="text-[10px] font-medium text-[#256750]/80 dark:text-[#84D1B5]/80 block truncate mt-0.5">
+                left today
+              </span>
+            </div>
+          </button>
+
+          <div className="rounded-2xl bg-[#E8F2FF]/95 dark:bg-[#1E2E45]/90 p-3 sm:p-3.5 border border-[#C3DCFC]/50 dark:border-transparent flex flex-col justify-between min-w-0">
             <span className="type-eyebrow text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap truncate block">
-              Total
+              Daily Avg
             </span>
-            <p className="font-num text-[clamp(0.95rem,3.6vw,1.25rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white mt-2">
-              {formatINR(regularTotal + extraTotal, hideAmounts, decimals, sym)}
-            </p>
+            <div className="mt-2">
+              <p className="font-num text-[clamp(0.95rem,3.6vw,1.3rem)] font-bold tabular-nums tracking-tight whitespace-nowrap leading-none text-[#141923] dark:text-white">
+                {formatINR(budgetStats.dailyAverage, hideAmounts, decimals, sym)}
+              </p>
+              <span className="text-[10px] font-medium text-[#25589E]/80 dark:text-[#8FC0FF]/80 block truncate mt-0.5">
+                goal {formatINR(budgetStats.targetDaily, hideAmounts, 0, sym)}
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Interactive Budget Pace Summary Strip */}
-        <button
-          type="button"
-          onClick={() => {
-            playPopTick(settings.soundEffects);
-            onJumpToBudget();
-          }}
-          className="mt-3 block w-full text-left px-3.5 py-3 rounded-2xl bg-white/90 dark:bg-[#1F2636]/95 border border-black/10 dark:border-white/10 shadow-2xs text-xs hover:border-[var(--accent-primary)]/50 transition tactile-press group"
-          title="Open Budget details"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex-1 grid grid-cols-2 gap-3 items-center min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <Gauge className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
-                <div className="min-w-0 leading-snug">
-                  <span className="block text-xs font-medium text-[#586377] dark:text-[#A6B1C4] truncate">
-                    Max Allowed / Day
-                  </span>
-                  <strong className="font-num text-sm font-bold text-[#256750] dark:text-[#84D1B5] whitespace-nowrap block">
-                    {formatINR(budgetStats.maxAllowedPerDay, hideAmounts, decimals, sym)}
-                  </strong>
-                </div>
-              </div>
-              <div className="min-w-0 text-right leading-snug">
-                <span className="block text-xs font-medium text-[#586377] dark:text-[#A6B1C4] truncate">
-                  Daily Avg ({formatINR(budgetStats.targetDaily, hideAmounts, 0, sym)} goal)
-                </span>
-                <strong className="font-num text-sm font-bold text-[#25589E] dark:text-[#8FC0FF] whitespace-nowrap block">
-                  {formatINR(budgetStats.dailyAverage, hideAmounts, decimals, sym)}
-                </strong>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-[#586377] dark:text-[#A6B1C4] group-hover:translate-x-0.5 transition shrink-0" />
-          </div>
-
-          <div className="mt-2.5 h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{
-                width: `${Math.min(100, Math.round(budgetStats.progressPct))}%`,
-                backgroundColor:
-                  budgetStats.progressPct > 100
-                    ? '#E27D9E'
-                    : budgetStats.progressPct > 80
-                    ? '#E5A93C'
-                    : 'var(--accent-primary)',
-              }}
-            />
-          </div>
-        </button>
-
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 mt-3.5">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => onOpenAdd()}
