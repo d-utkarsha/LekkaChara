@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   Area,
   AreaChart,
@@ -14,10 +14,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { FileSpreadsheet, Upload } from 'lucide-react';
+import { FileSpreadsheet } from 'lucide-react';
 import { MONTH_NAMES, PASTEL_STYLES } from '../lib/constants';
 import { formatINR, getDaysInMonth, parseYearMonth } from '../lib/finance';
-import { importWorkbookOrCsv } from '../lib/parsers';
 import type { AppSettings, Category, Expense, MonthlyBudget } from '../types';
 import { ExportBar } from './ExportBar';
 import { MonthYearPicker } from './MonthYearPicker';
@@ -29,7 +28,6 @@ interface AnalyticsSectionProps {
   onChangeYM: (ym: string) => void;
   budgetConfig: MonthlyBudget;
   settings: AppSettings;
-  onBulkImport: (items: Omit<Expense, 'id' | 'createdAt'>[]) => Promise<number>;
 }
 
 export function AnalyticsSection({
@@ -39,11 +37,8 @@ export function AnalyticsSection({
   onChangeYM,
   budgetConfig,
   settings,
-  onBulkImport,
 }: AnalyticsSectionProps) {
   const { year: activeYear, monthIndex0, label } = parseYearMonth(selectedYM);
-  const [importStatus, setImportStatus] = useState<string | null>(null);
-  const [importing, setImporting] = useState(false);
 
   const decimals = settings.showDecimals ? 2 : 0;
   const hideAmounts = settings.hideAmounts;
@@ -127,25 +122,6 @@ export function AnalyticsSection({
       .sort((a, b) => b.value - a.value);
   }, [yearExpenses, selectedYM, categories]);
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImporting(true);
-    setImportStatus(null);
-    try {
-      const res = await importWorkbookOrCsv(file, activeYear);
-      if (res.expenses.length > 0) {
-        await onBulkImport(res.expenses);
-      }
-      setImportStatus(res.summary);
-    } catch (err) {
-      setImportStatus(err instanceof Error ? err.message : 'Failed to parse file.');
-    } finally {
-      setImporting(false);
-      e.target.value = '';
-    }
-  };
-
   return (
     <div className="space-y-4">
       {/* Top Year & Month Picker + Summary */}
@@ -197,12 +173,12 @@ export function AnalyticsSection({
         </div>
       </div>
 
-      {/* Export & Import Hub */}
+      {/* Export Hub */}
       <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-3">
         <div className="flex items-center gap-2">
           <FileSpreadsheet className="w-4 h-4 text-[#5EA38C]" />
           <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
-            PDF Statement, Excel, Google Sheets & BHIM Import
+            Export PDF, Excel &amp; Google Sheets
           </h2>
         </div>
 
@@ -214,35 +190,6 @@ export function AnalyticsSection({
           currencySymbol={curSymbol}
           soundEnabled={settings.soundEffects}
         />
-
-        <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-dashed border-[#5EA38C]/50 bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer hover:border-[#5EA38C] transition">
-          <div className="flex items-center gap-2.5">
-            <Upload className="w-4 h-4 text-[#5EA38C] shrink-0" />
-            <div>
-              <p className="text-xs font-semibold text-[#171C26] dark:text-white">
-                {importing ? 'Importing file...' : 'Import 2026 Excel or BHIM / Bank CSV'}
-              </p>
-              <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
-                Supports Expense_Tracker_Final 2026.xlsx & BHIM/Bank statements
-              </p>
-            </div>
-          </div>
-          <span className="px-3 py-1 rounded-xl bg-white dark:bg-[#161B26] text-xs font-semibold text-[#5EA38C] shadow-xs">
-            Choose File
-          </span>
-          <input
-            type="file"
-            accept=".xlsx,.xls,.csv"
-            onChange={handleFileUpload}
-            className="hidden"
-          />
-        </label>
-
-        {importStatus && (
-          <p className="text-xs text-[#2D755C] dark:text-[#84D1B5] bg-[#E6F4EE] dark:bg-[#1E332B] px-3 py-2 rounded-xl">
-            {importStatus}
-          </p>
-        )}
       </div>
 
       {/* Chart 1: Daily Spend Trend */}

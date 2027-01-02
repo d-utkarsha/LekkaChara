@@ -20,6 +20,7 @@ import { AnalyticsSection } from './components/AnalyticsSection';
 import { AuthModal } from './components/AuthModal';
 import { BudgetSection } from './components/BudgetSection';
 import { ExpensesSection } from './components/ExpensesSection';
+import { OnboardingGuideModal } from './components/OnboardingGuideModal';
 import { PinLockScreen } from './components/PinLockScreen';
 import { QuickAddModal } from './components/QuickAddModal';
 import { SettingsSection } from './components/SettingsSection';
@@ -102,6 +103,7 @@ export function App() {
   const [quickAddOpen, setQuickAddOpen] = useState(() => readInitialQuickAdd() !== null);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [joinBanner, setJoinBanner] = useState<string | null>(null);
 
@@ -291,8 +293,27 @@ export function App() {
     store.expenses,
   ]);
 
-  // Keep cloud Web Push subscription synced for reminders, split alerts & monthly report notifications
+  // Show 4-step Onboarding Guide automatically when a user newly signs in on a device
   const { user, undoToast, dismissUndoToast } = store;
+  useEffect(() => {
+    if (!user?.id) return;
+    try {
+      const seenKey = `lekkachara_guide_seen_${user.id}`;
+      const isFreshLogin = localStorage.getItem('lekkachara_fresh_login') === '1';
+      const hasSeenBefore = localStorage.getItem(seenKey) === '1';
+      if (isFreshLogin) {
+        localStorage.removeItem('lekkachara_fresh_login');
+      }
+      if (!hasSeenBefore && (isFreshLogin || store.expenses.length === 0)) {
+        localStorage.setItem(seenKey, '1');
+        const t = window.setTimeout(() => setGuideOpen(true), 350);
+        return () => window.clearTimeout(t);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [user?.id, store.expenses.length]);
+
   useEffect(() => {
     if (!user?.id) return;
     void syncPushSubscriptionToCloud({
@@ -723,7 +744,6 @@ export function App() {
               onChangeYM={setSelectedYM}
               budgetConfig={budgetConfig}
               settings={store.settings}
-              onBulkImport={store.bulkAddExpenses}
             />
             </div>
           )}
@@ -779,6 +799,8 @@ export function App() {
               onAddCategory={store.addCategory}
               onUpdateCategory={store.updateCategory}
               onDeleteCategory={store.deleteCategory}
+              onBulkImport={store.bulkAddExpenses}
+              onOpenGuide={() => setGuideOpen(true)}
               onExportBackup={store.exportFullBackupJson}
               onRestoreBackup={store.restoreFullBackupJson}
               onResetLocal={store.resetLocalData}
@@ -904,6 +926,22 @@ export function App() {
       />
 
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
+
+      <OnboardingGuideModal
+        open={guideOpen}
+        userName={store.settings.displayName && store.settings.displayName !== 'You' ? store.settings.displayName : null}
+        soundEnabled={store.settings.soundEffects}
+        onClose={() => {
+          setGuideOpen(false);
+          if (store.user?.id) {
+            try {
+              localStorage.setItem(`lekkachara_guide_seen_${store.user.id}`, '1');
+            } catch {
+              // ignore storage errors
+            }
+          }
+        }}
+      />
     </div>
   );
 }

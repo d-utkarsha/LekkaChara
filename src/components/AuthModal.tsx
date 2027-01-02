@@ -65,6 +65,11 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
             password,
           });
           if (loginErr) throw loginErr;
+          try {
+            localStorage.setItem('lekkachara_fresh_login', '1');
+          } catch {
+            // ignore storage failure
+          }
           onClose();
           return;
         }
@@ -77,6 +82,11 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
         });
         if (signUpErr) throw signUpErr;
         if (data.session) {
+          try {
+            localStorage.setItem('lekkachara_fresh_login', '1');
+          } catch {
+            // ignore storage failure
+          }
           onClose();
         } else {
           setError('Account created! Please sign in now.');
@@ -88,6 +98,11 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
           password,
         });
         if (err) throw err;
+        try {
+          localStorage.setItem('lekkachara_fresh_login', '1');
+        } catch {
+          // ignore storage failure
+        }
         onClose();
       }
     } catch (err) {
@@ -237,7 +252,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
         </form>
 
         <p className="mt-4 text-xs text-center text-[#647084] dark:text-[#9AA5B8]">
-          Direct login with no email confirmation step. Your data syncs across phone &amp; PC automatically.
+          Instant sign-in — no email verification wait.
         </p>
       </div>
     </div>,

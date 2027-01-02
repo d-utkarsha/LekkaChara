@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   Bell,
+  BookOpen,
   Cloud,
   Database,
   Download,
@@ -16,7 +17,6 @@ import {
   RefreshCw,
   RotateCcw,
   Sliders,
-  Smartphone,
   Trash2,
   Upload,
   Volume2,
@@ -41,6 +41,7 @@ import {
   requestReminderPermission,
   showExpenseReminderNotification,
 } from '../lib/notifications';
+import { importWorkbookOrCsv } from '../lib/parsers';
 import {
   type BackgroundPushStatus,
   sendServerTestPush,
@@ -53,6 +54,7 @@ import type {
   AppSettings,
   Category,
   CurrencySymbol,
+  Expense,
   PastelColorKey,
   PaymentMethod,
 } from '../types';
@@ -71,6 +73,8 @@ interface SettingsSectionProps {
   onAddCategory: (cat: Omit<Category, 'id' | 'sortOrder'>) => Promise<void>;
   onUpdateCategory: (id: string, patch: Partial<Category>) => Promise<void>;
   onDeleteCategory: (id: string) => Promise<void>;
+  onBulkImport: (items: Omit<Expense, 'id' | 'createdAt'>[]) => Promise<number>;
+  onOpenGuide?: () => void;
   onExportBackup: () => void;
   onRestoreBackup: (file: File) => Promise<void>;
   onResetLocal: () => void;
@@ -90,6 +94,8 @@ export function SettingsSection({
   onAddCategory,
   onUpdateCategory,
   onDeleteCategory,
+  onBulkImport,
+  onOpenGuide,
   onExportBackup,
   onRestoreBackup,
   onResetLocal,
@@ -106,6 +112,8 @@ export function SettingsSection({
 
   const [confirmReset, setConfirmReset] = useState(false);
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
+  const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
   const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
     getNotificationPermissionState()
   );
@@ -209,16 +217,64 @@ export function SettingsSection({
     e.target.value = '';
   };
 
+  const handleImportSpreadsheet = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImporting(true);
+    setImportStatus(null);
+    try {
+      const res = await importWorkbookOrCsv(file, baseYear);
+      if (res.expenses.length > 0) {
+        await onBulkImport(res.expenses);
+      }
+      setImportStatus(res.summary);
+    } catch (err) {
+      setImportStatus(err instanceof Error ? err.message : 'Failed to parse file.');
+    } finally {
+      setImporting(false);
+      e.target.value = '';
+    }
+  };
+
+  const jumpToSection = (id: string) => {
+    playPopTick(settings.soundEffects);
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
-    <div className="space-y-5">
-      {/* Cloud Sync Card */}
-      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 sm:p-6 shadow-xs border border-black/[0.06] dark:border-white/[0.08]">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B] text-[#5EA38C] flex items-center justify-center">
+    <div className="space-y-4">
+      {/* Organized Settings Quick-Jump Navigation Strip */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
+        {[
+          { id: 'sec-account', label: 'Account' },
+          { id: 'sec-general', label: 'Budget & Format' },
+          { id: 'sec-theme', label: 'Theme & PIN' },
+          { id: 'sec-categories', label: 'Categories' },
+          { id: 'sec-alerts', label: 'Alerts & Reports' },
+          { id: 'sec-data', label: 'Import & Backup' },
+        ].map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => jumpToSection(item.id)}
+            className="px-3 py-1.5 rounded-full bg-white dark:bg-[#161B26] border border-black/[0.06] dark:border-white/[0.08] text-xs font-semibold text-[#586377] dark:text-[#A6B1C4] whitespace-nowrap tactile-press hover:text-[#141923] dark:hover:text-white"
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {/* 1. Cloud Sync Card */}
+      <div
+        id="sec-account"
+        className="scroll-mt-20 rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/[0.06] dark:border-white/[0.08]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-[#E6F4EE] dark:bg-[#1E332B] text-[#5EA38C] flex items-center justify-center shrink-0">
               <Cloud className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="font-heading text-sm font-bold text-[#171C26] dark:text-white">
                   {user ? 'Cloud Sync Active' : 'Local Mode (Sign in to Sync)'}
@@ -234,45 +290,62 @@ export function SettingsSection({
                   {isOnline ? 'Online' : 'Offline'}
                 </span>
               </div>
-              <p className="text-xs text-[#647084] dark:text-[#9AA5B8]">
+              <p className="text-xs text-[#647084] dark:text-[#9AA5B8] truncate">
                 {user ? `${user.email} • ${syncMessage}` : syncMessage}
               </p>
             </div>
           </div>
 
-          {user ? (
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenGuide && (
               <button
                 type="button"
-                onClick={onRefreshCloud}
-                disabled={syncing}
-                className="p-2 rounded-xl bg-[#F5F7FC] dark:bg-[#1F2636] text-[#647084]"
-                title="Refresh cloud sync"
+                onClick={() => {
+                  playPopTick(settings.soundEffects);
+                  onOpenGuide();
+                }}
+                className="px-3 py-2 rounded-xl btn-soft text-xs font-semibold flex items-center gap-1.5"
               >
-                <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+                <BookOpen className="w-3.5 h-3.5" /> App Guide
               </button>
+            )}
+            {user ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onRefreshCloud}
+                  disabled={syncing}
+                  className="p-2 rounded-xl bg-[#F5F7FC] dark:bg-[#1F2636] text-[#647084]"
+                  title="Refresh cloud sync"
+                >
+                  <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-500 text-xs font-semibold flex items-center gap-1"
+                >
+                  <LogOut className="w-3.5 h-3.5" /> Sign Out
+                </button>
+              </>
+            ) : (
               <button
                 type="button"
-                onClick={onSignOut}
-                className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-500 text-xs font-semibold flex items-center gap-1"
+                onClick={onOpenAuth}
+                className="px-4 py-2 rounded-2xl accent-btn text-xs font-semibold"
               >
-                <LogOut className="w-3.5 h-3.5" /> Sign Out
+                Sign In / Sync
               </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenAuth}
-              className="px-4 py-2 rounded-2xl bg-[#5EA38C] text-white text-xs font-semibold"
-            >
-              Sign In / Sync
-            </button>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
-      {/* General & Preferences */}
-      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
+      {/* 2. General & Preferences */}
+      <div
+        id="sec-general"
+        className="scroll-mt-20 rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4"
+      >
         <div className="flex items-center gap-2">
           <Sliders className="w-4 h-4 text-[#5EA38C]" />
           <h2 className="font-heading text-base font-bold text-[#141923] dark:text-white">
@@ -501,8 +574,11 @@ export function SettingsSection({
         </div>
       </div>
 
-      {/* Appearance, Accent, Privacy & PIN */}
-      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
+      {/* 3. Appearance, Accent, Privacy & PIN */}
+      <div
+        id="sec-theme"
+        className="scroll-mt-20 rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4"
+      >
         <div className="flex items-center gap-2">
           <Lock className="w-4 h-4 text-[#9B89D9]" />
           <h2 className="font-heading text-base font-bold text-[#141923] dark:text-white">
@@ -634,8 +710,11 @@ export function SettingsSection({
         )}
       </div>
 
-      {/* Custom Category Studio */}
-      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
+      {/* 4. Custom Category Studio */}
+      <div
+        id="sec-categories"
+        className="scroll-mt-20 rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4"
+      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Palette className="w-4 h-4 text-[#F4976C]" />
@@ -764,8 +843,11 @@ export function SettingsSection({
         </div>
       </div>
 
-      {/* Daily Mobile Reminder (10:00 PM Configurable) */}
-      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4">
+      {/* 5. Notifications, Split Alerts & Monthly Reports */}
+      <div
+        id="sec-alerts"
+        className="scroll-mt-20 rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-4"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 text-[#E5A93C]" />
@@ -1133,14 +1215,46 @@ export function SettingsSection({
         )}
       </div>
 
-      {/* Data Backup & Reset */}
-      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-3">
+      {/* 6. Import Excel/CSV, Data Backup & Reset */}
+      <div
+        id="sec-data"
+        className="scroll-mt-20 rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-3"
+      >
         <div className="flex items-center gap-2">
           <Database className="w-4 h-4 text-[#6E9FE0]" />
           <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
-            Backup, Restore & Reset
+            Import Excel / BHIM CSV, Backup &amp; Reset
           </h2>
         </div>
+
+        <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border border-dashed border-[#5EA38C]/50 bg-[#F5F7FC] dark:bg-[#1F2636] cursor-pointer hover:border-[#5EA38C] transition">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Upload className="w-4 h-4 text-[#5EA38C] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#171C26] dark:text-white truncate">
+                {importing ? 'Importing file...' : 'Import Excel (.xlsx) or BHIM / Bank CSV'}
+              </p>
+              <p className="text-[11px] text-[#647084] dark:text-[#9AA5B8] truncate">
+                Supports Expense_Tracker spreadsheets &amp; bank statements
+              </p>
+            </div>
+          </div>
+          <span className="px-3 py-1 rounded-xl bg-white dark:bg-[#161B26] text-xs font-semibold text-[#5EA38C] shadow-xs shrink-0">
+            Choose File
+          </span>
+          <input
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={handleImportSpreadsheet}
+            className="hidden"
+          />
+        </label>
+
+        {importStatus && (
+          <p className="text-xs text-[#2D755C] dark:text-[#84D1B5] bg-[#E6F4EE] dark:bg-[#1E332B] px-3 py-2 rounded-xl">
+            {importStatus}
+          </p>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <button
@@ -1182,24 +1296,6 @@ export function SettingsSection({
         {backupStatus && (
           <p className="text-xs text-[#2D755C] dark:text-[#84D1B5]">{backupStatus}</p>
         )}
-      </div>
-
-      {/* PWA + BHIM Guide */}
-      <div className="rounded-3xl bg-white dark:bg-[#161B26] p-5 shadow-xs border border-black/5 dark:border-white/5 space-y-2">
-        <div className="flex items-center gap-2">
-          <Smartphone className="w-4 h-4 text-[#6E9FE0]" />
-          <h2 className="font-heading text-sm font-bold text-[#141923] dark:text-white">
-            Use Anywhere on Mobile & PC
-          </h2>
-        </div>
-        <p className="text-xs text-[#647084] dark:text-[#9AA5B8] leading-relaxed">
-          • Works offline on any network—edits queue automatically and sync to cloud once reconnected.
-          <br />• <strong>BHIM / UPI Quick-Link</strong>: Open{' '}
-          <code className="px-1.5 py-0.5 rounded bg-[#F5F7FC] dark:bg-[#1F2636] text-xs">
-            ?add=1&amp;amount=240&amp;note=Zomato&amp;method=BHIM%20UPI
-          </code>{' '}
-          from Android MacroDroid/Shortcuts to pre-fill an entry in 1 tap.
-        </p>
       </div>
 
       {/* Designer Signature Footer */}
